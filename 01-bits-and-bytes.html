@@ -256,16 +256,17 @@ _ = slot.state.fetchOr(WRITTEN_TO, .release);</code></pre>
 
   <p>Another example from the ThreadPool:</p>
   <pre><code><span class="comment">// Packs idle count, spawned count, and state into 32 bits</span>
-<span class="keyword">const</span> Sync = <span class="keyword">packed struct</span>(<span class="type">u32</span>) {
+<span class="keyword">const</span> Sync = <span class="keyword">packed struct</span> {
     idle: <span class="type">u14</span> = <span class="number">0</span>,      <span class="comment">// bits 0-13</span>
     spawned: <span class="type">u14</span> = <span class="number">0</span>,   <span class="comment">// bits 14-27</span>
-    state: <span class="type">enum(u2)</span> {   <span class="comment">// bits 28-29</span>
+    unused: <span class="type">bool</span> = <span class="number">false</span>,  <span class="comment">// bit 28</span>
+    notified: <span class="type">bool</span> = <span class="number">false</span>, <span class="comment">// bit 29</span>
+    state: <span class="type">enum(u2)</span> {   <span class="comment">// bits 30-31</span>
         pending,
-        waking,
         signaled,
-        zig: <span class="type">u2</span> = <span class="number">3</span>,
+        waking,
+        shutdown,
     } = .pending,
-    unused: <span class="type">u2</span> = <span class="number">0</span>,    <span class="comment">// bits 30-31</span>
 };</code></pre>
 
   <h2>5. Bit Flags Pattern</h2>

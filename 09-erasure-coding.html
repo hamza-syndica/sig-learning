@@ -133,7 +133,7 @@ If B is lost: B = P XOR A = 1 1 0 1 1 0 1 1 XOR 1 0 1 1 0 0 1 0 = 0 1 1 0 1 0 0 
         // Validation
         if (data == 0) return error.TooFewDataShards;
         if (parity == 0) return error.TooFewParityShards;
-        if (data + parity > 255) return error.TooManyShards;  // GF(2^8) limit!
+        if (data + parity > 256) return error.TooManyShards;  // GF(2^8) limit!
 
         // Build encoding matrix from Vandermonde matrix
         const vandermonde = try Matrix.initVandermonde(allocator, data + parity, data);
@@ -315,7 +315,7 @@ const EXPLANATIONS = {
   1: 'With K data shreds and M parity shreds, you need any K shreds out of K+M total to reconstruct. So with 32 data + 32 parity = 64 total, you need any 32. You can lose up to 32 of ANY combination.',
   2: 'Regular byte arithmetic wraps at 256 (255+1=0), losing information and making equations unsolvable. GF(2^8) defines addition as XOR and multiplication via polynomial arithmetic, ensuring every non-zero element has a multiplicative inverse needed for matrix inversion.',
   3: 'In GF(2^8), addition is defined as XOR. This is because the field is based on polynomials over GF(2), where coefficient addition is modulo 2, which is XOR. Note: subtraction is also XOR since -1 = 1 in GF(2).',
-  4: 'GF(2^8) contains exactly 256 elements (0 through 255). The Vandermonde matrix requires distinct evaluation points, and the field only has 255 non-zero elements to use as points, limiting total shards to 255.',
+  4: 'GF(2^8) contains exactly 256 elements (0 through 255). The Vandermonde matrix requires distinct evaluation points for each shard, limiting total shards to 256.',
   5: 'Reconstruction involves creating sub-matrices, inverting them, and multiplying. These temporary matrices are only needed during the computation. An ArenaAllocator lets them all be freed instantly with one deinit() instead of tracking each individually.',
 };
 

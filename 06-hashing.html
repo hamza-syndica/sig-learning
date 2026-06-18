@@ -71,10 +71,10 @@ hash("a very long string...") => 0x3FA8... (still same size)</code></pre>
 
   <h2>2. FNV Hash (Fowler-Noll-Vo)</h2>
   <p>Simple and fast. Used in Sig's bloom filters for position calculation:</p>
-  <pre><code>// FNV-1a algorithm (from Sig's crypto module):
+  <pre><code>// FNV-1a variant (from Sig's crypto module):
 pub fn hashWithOffset(bytes: []const u8, offset: u64) u64 {
-    // Start with the FNV offset basis XORed with custom offset
-    var hash: u64 = 0xcbf29ce484222325 ^ offset;
+    // Start with the offset directly as the initial accumulator
+    var hash: u64 = offset;
 
     for (bytes) |byte| {
         hash ^= byte;              // XOR with next byte
@@ -353,7 +353,7 @@ const EXPLANATIONS = {
   1: 'A bloom filter never has false negatives, but CAN have false positives. If all bit positions are set, it might be because OTHER items happened to set those same bits. More items = more false positives.',
   2: 'AES-NI instructions execute in 1 clock cycle and provide excellent bit mixing (designed for cryptography). A 32-byte Pubkey is exactly 2 AES blocks, so the entire hash fits in SIMD registers with no memory access.',
   3: 'The requester sends a bloom filter encoding what it already has. The responder checks each of its items against the filter and only sends items that are "definitely not" in the requester\'s set.',
-  4: 'FNV hash uses the offset/seed value by XORing it with the initial hash state (0xcbf29ce484222325 ^ offset). Different seeds produce completely different hash sequences from the same input data.',
+  4: 'FNV hash uses the offset/seed value directly as the initial accumulator. Different seeds produce completely different hash sequences from the same input data.',
   5: 'Bloom filters NEVER produce false negatives. If you add an item, its bit positions are set forever (no deletion). A "not in set" answer is always correct. Only "in set" can be wrong (false positive).',
 };
 

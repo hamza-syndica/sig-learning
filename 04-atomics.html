@@ -177,8 +177,8 @@ const prior: State = @bitCast(self.state.fetchAdd(
   <pre><code>// From src/sync/channel.zig
 // Each slot in the channel has an atomic state byte:
 const Slot = struct {
-    state: Atomic(usize),
     value: T,
+    state: Atomic(usize),
 };
 
 // SENDER writes a value:
@@ -205,7 +205,7 @@ fn push(head: *Atomic(?*Node), new_node: *Node) void {
         new_node.next = current_head;
 
         // Try to swap: head = new_node, but ONLY if head == current_head
-        if (head.cmpxchgWeak(current_head, new_node, .release, .monotonic)) |_| {
+        if (head.cmpxchgWeak(current_head, new_node, .acq_rel, .monotonic)) |_| {
             // CAS failed - another thread changed head. Retry.
             continue;
         } else {

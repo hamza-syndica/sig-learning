@@ -231,8 +231,9 @@ if (slot.state.load(.acquire) & WRITTEN_TO != 0) { ... }
 _ = counter.fetchAdd(1, .seq_cst);
 
 // Becomes:
-;   lock xadd [rdi], 1         ; LOCK prefix makes it atomic!
-;                               ; "xadd" = exchange-and-add
+;   mov  eax, 1                ; value to add
+;   lock xadd [rdi], eax      ; LOCK prefix makes it atomic!
+;                               ; "xadd" = exchange-and-add (old value returned in EAX)
 ;                               ; The LOCK prefix locks the cache line
 
 // Or for fetchOr:

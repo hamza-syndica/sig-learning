@@ -96,27 +96,28 @@ const Hash = extern struct {
   </div>
 
   <pre><code>// From Sig's PoH implementation (src/core/poh.zig):
-// The core PoH loop - just hashing the previous hash:
-pub fn hash(self: *Poh) void {
-    // SHA-256(previous_hash) -> new_hash
-    self.latest_hash = sha256(self.latest_hash);
-    self.num_hashes += 1;
-    self.remaining_hashes -= 1;
+// The core PoH loop - repeatedly hashing the previous hash:
+pub fn hash(self: *Poh, max_num_hashes: u64) bool {
+    // Compute many sequential SHA-256 hashes at once
+    const num_hashes = @min(self.remaining_hashes -| 1, max_num_hashes);
+    Hash.hashRepeated(&self.latest_hash, &self.latest_hash, num_hashes);
+    self.num_hashes += num_hashes;
+    self.remaining_hashes -= num_hashes;
+    return self.remaining_hashes == 1;  // true = needs tick
 }
 
 // "Recording" a transaction mixes it into the chain:
 pub fn tryRecord(self: *Poh, mixin: Hash) ?PohEntry {
-    if (self.remaining_hashes == 1) return null;  // save last hash for tick
+    if (self.remaining_hashes == 1) return null;  // needs a tick first
 
     // Mix transaction hash into the PoH chain:
     // SHA-256(previous_hash || transaction_hash)
-    var hasher = Sha256.init(.{});
-    hasher.update(&self.latest_hash);
-    hasher.update(&mixin);
-    self.latest_hash = hasher.finalResult();
-    self.num_hashes += 1;
+    self.latest_hash = self.latest_hash.extend(&mixin.data);
+    const num_hashes = self.num_hashes + 1;
+    self.num_hashes = 0;           // reset counter after recording
+    self.remaining_hashes -= 1;
 
-    return PohEntry{ .num_hashes = self.num_hashes, .hash = self.latest_hash };
+    return PohEntry{ .num_hashes = num_hashes, .hash = self.latest_hash };
 }
 
 // Why this works as a clock:

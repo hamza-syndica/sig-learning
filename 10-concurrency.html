@@ -93,8 +93,8 @@ while (true) {
 
 pub fn Channel(T: type) type {
     return struct {
-        head: Position,     // where senders write (atomic)
-        tail: Position,     // where receiver reads (atomic)
+        head: Position,     // where receiver reads (atomic)
+        tail: Position,     // where senders write (atomic)
         closed: Atomic(bool),
         event: std.Thread.ResetEvent,  // wake up receiver
 
@@ -108,20 +108,21 @@ pub fn Channel(T: type) type {
 
         // Each slot has an atomic state for coordination
         const Slot = struct {
-            state: Atomic(usize),   // WRITTEN_TO | READ_FROM | DESTROYED
             value: T,
+            state: Atomic(usize),   // WRITTEN_TO | READ_FROM | DESTROYED
         };
     };
 }</code></pre>
 
   <h3>How send() works (lock-free!):</h3>
-  <pre><code>pub fn send(self: *Self, value: T) void {
-    // 1. Atomically claim a slot index (fetchAdd on head.index)
-    const index = self.head.index.fetchAdd(SHIFT, .monotonic);
-    const slot_idx = index % BLOCK_CAP;
+  <pre><code>pub fn send(self: *Self, value: T) !void {
+    // 1. CAS loop to claim a slot index on tail
+    //    (uses cmpxchgWeak to atomically advance the tail index)
+    const index = ... // claimed via CAS on self.tail.index
 
     // 2. Get the current block (may need to allocate new one)
-    const block = self.head.block.load(.acquire);
+    const block = self.tail.block.load(.acquire);
+    const slot_idx = index % BLOCK_CAP;
 
     // 3. Write the value into the slot
     block.slots[slot_idx].value = value;
@@ -150,19 +151,19 @@ const protected = Mux(MyData).init(.{});
 // protected.data.x = 5;  // COMPILE ERROR: no 'data' field!
 
 // You MUST lock first:
-const guard = protected.lock();
+var guard = protected.lock();
 defer guard.unlock();
 guard.mut().x = 5;  // OK: data only accessible via guard
 
 // RwMux: multiple readers OR one writer
-const rw = RwMux(MyData).init(.{});
+var rw = RwMux(MyData).init(.{});
 {
-    const read_guard = rw.lockShared();  // many readers allowed
+    var read_guard = rw.read();  // many readers allowed
     defer read_guard.unlock();
     const val = read_guard.get().x;  // read-only access
 }
 {
-    const write_guard = rw.lock();  // exclusive access
+    var write_guard = rw.write();  // exclusive access
     defer write_guard.unlock();
     write_guard.mut().x = 42;  // read-write access
 }</code></pre>

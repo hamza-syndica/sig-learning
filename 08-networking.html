@@ -118,8 +118,8 @@ const n = posix.recvfrom(sock, &buffer, 0, &from_addr, &from_len);
 
 // From Sig's net/packet.zig:
 pub const Packet = struct {
-    buffer: [1232]u8,    // maximum safe payload size
-    size: u32,           // actual bytes used
+    buffer: [1232]u8,    // maximum safe payload size (DATA_SIZE)
+    size: usize,         // actual bytes used
     // ...
 };
 
