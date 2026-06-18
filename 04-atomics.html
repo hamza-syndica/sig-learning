@@ -1,0 +1,392 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Module 04: Atomics & Memory Ordering - Low-Level Fundamentals</title>
+<style>
+* { margin: 0; padding: 0; box-sizing: border-box; }
+body { font-family: 'JetBrains Mono', 'Fira Code', monospace; background: #0a0e17; color: #e0e6f0; min-height: 100vh; padding: 2rem; line-height: 1.7; }
+.container { max-width: 800px; margin: 0 auto; }
+.nav { display: flex; justify-content: space-between; align-items: center; margin-bottom: 2rem; }
+.nav a { color: #00d4ff; text-decoration: none; font-size: 0.9rem; }
+h1 { font-size: 1.8rem; color: #00d4ff; margin-bottom: 0.3rem; }
+h2 { font-size: 1.3rem; color: #7c3aed; margin: 2rem 0 1rem; border-bottom: 1px solid #2a3040; padding-bottom: 0.5rem; }
+h3 { font-size: 1.1rem; color: #e0e6f0; margin: 1.5rem 0 0.8rem; }
+.module-tag { color: #8892a8; font-size: 0.85rem; margin-bottom: 1.5rem; }
+p { margin-bottom: 1rem; color: #c0c8d8; }
+code { background: #1a1f2e; padding: 0.15rem 0.4rem; border-radius: 4px; font-size: 0.9em; color: #00d4ff; }
+pre { background: #0f1320; border: 1px solid #2a3040; border-radius: 8px; padding: 1.2rem; margin: 1rem 0; overflow-x: auto; font-size: 0.85rem; line-height: 1.5; }
+pre code { background: none; padding: 0; color: #e0e6f0; }
+.sig-note { background: #0f1a2e; border-left: 3px solid #00d4ff; padding: 1rem; margin: 1rem 0; border-radius: 0 8px 8px 0; }
+.sig-note strong { color: #00d4ff; }
+.danger-note { background: #1a0f0f; border-left: 3px solid #ef4444; padding: 1rem; margin: 1rem 0; border-radius: 0 8px 8px 0; }
+.danger-note strong { color: #ef4444; }
+.ordering-table { width: 100%; border-collapse: collapse; margin: 1rem 0; font-size: 0.85rem; }
+.ordering-table th, .ordering-table td { border: 1px solid #2a3040; padding: 0.6rem; text-align: left; }
+.ordering-table th { background: #1a1f2e; color: #00d4ff; }
+.ordering-table td { background: #0f1320; }
+.quiz-section { background: #12172a; border: 1px solid #2a3040; border-radius: 12px; padding: 1.5rem; margin: 2rem 0; }
+.quiz-section h3 { color: #f59e0b; margin-top: 0; }
+.question { margin: 1.5rem 0; }
+.question p { color: #e0e6f0; font-weight: bold; margin-bottom: 0.8rem; }
+.options { display: flex; flex-direction: column; gap: 0.5rem; }
+.option { background: #1a1f2e; border: 1px solid #2a3040; border-radius: 8px; padding: 0.8rem 1rem; cursor: pointer; transition: all 0.2s; }
+.option:hover { border-color: #00d4ff; }
+.option.correct { border-color: #10b981; background: #0f2922; }
+.option.wrong { border-color: #ef4444; background: #2a1a1a; }
+.option.disabled { pointer-events: none; opacity: 0.7; }
+.feedback { margin-top: 0.8rem; padding: 0.8rem; border-radius: 8px; display: none; font-size: 0.9rem; }
+.feedback.show { display: block; }
+.feedback.correct { background: #0f2922; color: #10b981; }
+.feedback.wrong { background: #2a1a1a; color: #ef4444; }
+.complete-btn { background: linear-gradient(135deg, #00d4ff, #7c3aed); border: none; color: white; padding: 1rem 2rem; border-radius: 8px; font-family: inherit; font-size: 1rem; cursor: pointer; margin-top: 2rem; display: none; font-weight: bold; }
+.complete-btn.show { display: inline-block; }
+.xp-badge { display: inline-block; background: #1a2940; color: #f59e0b; padding: 0.2rem 0.6rem; border-radius: 12px; font-size: 0.75rem; margin-left: 0.5rem; }
+</style>
+</head>
+<body>
+<div class="container">
+  <div class="nav">
+    <a href="index.html">< Back to Course</a>
+    <span class="xp-badge">+150 XP</span>
+  </div>
+
+  <h1>Module 04: Atomics & Memory Ordering</h1>
+  <p class="module-tag">Atomic operations, memory ordering, acquire/release, lock-free programming</p>
+
+  <h2>1. The Problem: Shared Memory</h2>
+  <p>When two threads access the same memory, chaos ensues without coordination:</p>
+
+  <pre><code>// BROKEN: Two threads incrementing a counter
+var counter: u64 = 0;
+
+// Thread 1:              Thread 2:
+// read counter (= 0)     read counter (= 0)
+// add 1 (= 1)            add 1 (= 1)
+// write counter (= 1)    write counter (= 1)
+//
+// Expected: 2, Got: 1 !!  (lost update)
+
+// This happens because read-modify-write is NOT a single operation.
+// The CPU does: LOAD -> MODIFY -> STORE (3 separate steps)</code></pre>
+
+  <h2>2. Atomic Operations: Indivisible Actions</h2>
+  <p>An <strong>atomic operation</strong> is guaranteed to complete as a single, indivisible step. No other thread can see a half-finished state.</p>
+
+  <pre><code>const std = @import("std");
+const Atomic = std.atomic.Value;
+
+// Atomic counter - safe for multiple threads
+var counter = Atomic(u64).init(0);
+
+// Thread 1:
+_ = counter.fetchAdd(1, .seq_cst);  // atomically: read + add + write
+
+// Thread 2:
+_ = counter.fetchAdd(1, .seq_cst);  // atomically: read + add + write
+
+// Result is ALWAYS 2. The hardware guarantees it.</code></pre>
+
+  <h3>Common Atomic Operations</h3>
+  <pre><code>var x = Atomic(u64).init(0);
+
+// Load: read the current value
+const val = x.load(.acquire);
+
+// Store: write a new value
+x.store(42, .release);
+
+// Fetch-Add: add and return OLD value
+const old = x.fetchAdd(1, .acq_rel);
+
+// Fetch-Or: bitwise OR and return OLD value (for setting flags)
+const old_flags = x.fetchOr(WRITTEN_TO, .release);
+
+// Compare-and-Swap: change only if current value matches expected
+const swapped = x.cmpxchgStrong(expected, new_value, .acq_rel, .monotonic);</code></pre>
+
+  <h2>3. Memory Ordering - The Hard Part</h2>
+
+  <div class="danger-note">
+    <strong>CPUs reorder instructions!</strong> For performance, modern CPUs execute instructions out-of-order and have store buffers. Thread A's writes might appear in a different order to Thread B.
+  </div>
+
+  <p>Memory ordering tells the CPU and compiler what reordering is allowed:</p>
+
+  <table class="ordering-table">
+    <tr><th>Ordering</th><th>Guarantee</th><th>Use Case</th></tr>
+    <tr><td><code>.monotonic</code></td><td>Only atomicity (no ordering guarantee)</td><td>Counters where order doesn't matter</td></tr>
+    <tr><td><code>.acquire</code></td><td>No reads/writes AFTER this can move BEFORE it</td><td>Lock acquisition, reading shared data</td></tr>
+    <tr><td><code>.release</code></td><td>No reads/writes BEFORE this can move AFTER it</td><td>Lock release, publishing data</td></tr>
+    <tr><td><code>.acq_rel</code></td><td>Both acquire + release</td><td>Read-modify-write operations</td></tr>
+    <tr><td><code>.seq_cst</code></td><td>Total global ordering (slowest, safest)</td><td>When in doubt / simple cases</td></tr>
+  </table>
+
+  <h2>4. Acquire-Release: The Key Pattern</h2>
+  <p>The most important pattern in lock-free programming. Used everywhere in Sig.</p>
+
+  <pre><code>// PRODUCER (Thread A): Write data, then signal it's ready
+shared_data.* = 42;                      // write the data first
+flag.store(true, .release);              // "release" the data to other threads
+//          ^^^^^^^^
+// GUARANTEE: the write to shared_data is visible
+//            BEFORE any thread sees flag == true
+
+// CONSUMER (Thread B): Wait for signal, then read data
+if (flag.load(.acquire)) {               // "acquire" the data
+//            ^^^^^^^^
+// GUARANTEE: all writes from the producer that happened
+//            BEFORE the release-store are now visible
+    const val = shared_data.*;           // safe to read: val == 42
+}</code></pre>
+
+  <div class="sig-note">
+    <strong>Sig's ReferenceCounter uses this pattern:</strong>
+    <p>When releasing the last reference, it uses <code>.release</code> on the fetchSub followed by an <code>.acquire</code> load. This ensures all writes made while holding the reference are visible to the thread that destroys the resource.</p>
+  </div>
+
+  <pre><code>// From src/sync/reference_counter.zig
+pub fn release(self: *ReferenceCounter) bool {
+    const prior: State = @bitCast(self.state.fetchSub(
+        @bitCast(State{ .refs = 1 }),
+        .release,   // all our writes are "released" (visible to destroyer)
+    ));
+
+    if (prior.refs == 1) {
+        _ = self.state.load(.acquire);  // "acquire" all writes from other releasers
+        return true;  // we are the last one - safe to destroy
+    }
+    return false;
+}</code></pre>
+
+  <h2>5. Monotonic: When Ordering Doesn't Matter</h2>
+  <pre><code>// From src/sync/reference_counter.zig - acquire() function
+const prior: State = @bitCast(self.state.fetchAdd(
+    @bitCast(State{ .acquirers = 1, .refs = 1 }),
+    .monotonic,  // we don't need ordering here because:
+));             // 1. We just need atomicity (no lost updates)
+               // 2. We'll do the ordering check AFTER this
+
+// Monotonic is the cheapest ordering - just guarantees
+// the operation is atomic. No memory fences.
+// On x86, loads/stores are already naturally ordered,
+// so .monotonic often compiles to plain instructions.</code></pre>
+
+  <h2>6. Sig's Channel: Atomics in Action</h2>
+  <pre><code>// From src/sync/channel.zig
+// Each slot in the channel has an atomic state byte:
+const Slot = struct {
+    state: Atomic(usize),
+    value: T,
+};
+
+// SENDER writes a value:
+slot.value = value;                           // 1. write data
+_ = slot.state.fetchOr(WRITTEN_TO, .release); // 2. mark as written
+//                                   ^^^^^^^^
+// Release ensures: the value write is visible BEFORE
+//                  any reader sees WRITTEN_TO flag set
+
+// RECEIVER reads a value:
+if (slot.state.load(.acquire) & WRITTEN_TO != 0) {
+//                   ^^^^^^^^
+// Acquire ensures: we see the value write that happened
+//                  before the WRITTEN_TO flag was set
+    const value = slot.value;  // safe to read!
+}</code></pre>
+
+  <h2>7. Compare-And-Swap (CAS)</h2>
+  <p>The foundation of lock-free algorithms. "Change the value only if it's what I expect."</p>
+  <pre><code>// Lock-free stack push:
+fn push(head: *Atomic(?*Node), new_node: *Node) void {
+    while (true) {
+        const current_head = head.load(.monotonic);
+        new_node.next = current_head;
+
+        // Try to swap: head = new_node, but ONLY if head == current_head
+        if (head.cmpxchgWeak(current_head, new_node, .release, .monotonic)) |_| {
+            // CAS failed - another thread changed head. Retry.
+            continue;
+        } else {
+            // CAS succeeded - we pushed our node!
+            break;
+        }
+    }
+}</code></pre>
+
+  <!-- CHALLENGE SECTION -->
+  <h2>Challenges</h2>
+  <div class="quiz-section" style="border-color: #7c3aed;">
+    <h3 style="color: #7c3aed;">Challenge: Pick the Right Memory Ordering</h3>
+    <p style="color:#c0c8d8;">For each scenario, choose the minimum correct memory ordering.</p>
+    <div style="margin:1rem 0;">
+      <p style="color:#e0e6f0;" id="ch1_scenario"></p>
+      <pre style="background:#0f1320;border:1px solid #2a3040;border-radius:6px;padding:0.8rem;font-size:0.82rem;"><code id="ch1_code"></code></pre>
+    </div>
+    <div style="display:flex;gap:0.5rem;flex-wrap:wrap;">
+      <button onclick="ch1_pick('monotonic')" class="ch1-btn" style="background:#1a1f2e;border:1px solid #2a3040;color:#e0e6f0;padding:0.5rem 0.8rem;border-radius:6px;cursor:pointer;font-family:inherit;font-size:0.8rem;">.monotonic</button>
+      <button onclick="ch1_pick('acquire')" class="ch1-btn" style="background:#1a1f2e;border:1px solid #2a3040;color:#e0e6f0;padding:0.5rem 0.8rem;border-radius:6px;cursor:pointer;font-family:inherit;font-size:0.8rem;">.acquire</button>
+      <button onclick="ch1_pick('release')" class="ch1-btn" style="background:#1a1f2e;border:1px solid #2a3040;color:#e0e6f0;padding:0.5rem 0.8rem;border-radius:6px;cursor:pointer;font-family:inherit;font-size:0.8rem;">.release</button>
+      <button onclick="ch1_pick('acq_rel')" class="ch1-btn" style="background:#1a1f2e;border:1px solid #2a3040;color:#e0e6f0;padding:0.5rem 0.8rem;border-radius:6px;cursor:pointer;font-family:inherit;font-size:0.8rem;">.acq_rel</button>
+      <button onclick="ch1_pick('seq_cst')" class="ch1-btn" style="background:#1a1f2e;border:1px solid #2a3040;color:#e0e6f0;padding:0.5rem 0.8rem;border-radius:6px;cursor:pointer;font-family:inherit;font-size:0.8rem;">.seq_cst</button>
+    </div>
+    <div id="ch1_fb" style="margin-top:0.8rem;font-size:0.9rem;min-height:2rem;"></div>
+    <div style="display:flex;gap:0.5rem;margin-top:0.5rem;">
+      <button onclick="ch1_next()" style="background:#1a2940;border:none;color:#00d4ff;padding:0.5rem 1rem;border-radius:6px;cursor:pointer;font-family:inherit;">Next</button>
+    </div>
+    <div style="color:#8892a8;font-size:0.8rem;margin-top:0.3rem;">Score: <span id="ch1_score">0</span>/<span id="ch1_t">0</span></div>
+  </div>
+
+  <!-- QUIZ -->
+  <h2>Quiz Time!</h2>
+  <div class="quiz-section">
+    <h3>Test Your Understanding</h3>
+
+    <div class="question" id="q1">
+      <p>Q1: Why can't you use a normal variable for shared data between threads?</p>
+      <div class="options">
+        <div class="option" onclick="answer(1, this, 'b')">A) Zig doesn't allow it syntactically</div>
+        <div class="option" onclick="answer(1, this, 'a')">B) Read-modify-write is not atomic; you get lost updates and see stale data</div>
+        <div class="option" onclick="answer(1, this, 'b')">C) The OS will crash your program</div>
+        <div class="option" onclick="answer(1, this, 'b')">D) It's slower than atomics</div>
+      </div>
+      <div class="feedback" id="fb1"></div>
+    </div>
+
+    <div class="question" id="q2">
+      <p>Q2: What does <code>.release</code> ordering guarantee?</p>
+      <div class="options">
+        <div class="option" onclick="answer(2, this, 'b')">A) All operations after this one are visible to other threads</div>
+        <div class="option" onclick="answer(2, this, 'a')">B) All operations before this one cannot be reordered after it (they become visible when another thread does an acquire-load)</div>
+        <div class="option" onclick="answer(2, this, 'b')">C) The variable is freed from memory</div>
+        <div class="option" onclick="answer(2, this, 'b')">D) Other threads are woken up</div>
+      </div>
+      <div class="feedback" id="fb2"></div>
+    </div>
+
+    <div class="question" id="q3">
+      <p>Q3: In Sig's channel, why is <code>.release</code> used when setting WRITTEN_TO?</p>
+      <div class="options">
+        <div class="option" onclick="answer(3, this, 'a')">A) To ensure the value write is visible before the reader sees the WRITTEN_TO flag</div>
+        <div class="option" onclick="answer(3, this, 'b')">B) To make the flag write faster</div>
+        <div class="option" onclick="answer(3, this, 'b')">C) Because all atomic writes need .release</div>
+        <div class="option" onclick="answer(3, this, 'b')">D) To prevent the slot from being freed</div>
+      </div>
+      <div class="feedback" id="fb3"></div>
+    </div>
+
+    <div class="question" id="q4">
+      <p>Q4: When is <code>.monotonic</code> ordering appropriate?</p>
+      <div class="options">
+        <div class="option" onclick="answer(4, this, 'b')">A) Always - it's the default and safest</div>
+        <div class="option" onclick="answer(4, this, 'a')">B) When you only need atomicity, not ordering (e.g., a counter where you don't care about other data)</div>
+        <div class="option" onclick="answer(4, this, 'b')">C) When the variable is only accessed by one thread</div>
+        <div class="option" onclick="answer(4, this, 'b')">D) Never - always use .seq_cst</div>
+      </div>
+      <div class="feedback" id="fb4"></div>
+    </div>
+
+    <div class="question" id="q5">
+      <p>Q5: What does CAS (Compare-And-Swap) do?</p>
+      <div class="options">
+        <div class="option" onclick="answer(5, this, 'b')">A) Swaps two variables unconditionally</div>
+        <div class="option" onclick="answer(5, this, 'a')">B) Changes a value only if it currently matches an expected value, atomically</div>
+        <div class="option" onclick="answer(5, this, 'b')">C) Compares two variables and returns the larger one</div>
+        <div class="option" onclick="answer(5, this, 'b')">D) Swaps the byte order of a value</div>
+      </div>
+      <div class="feedback" id="fb5"></div>
+    </div>
+
+    <div class="question" id="q6">
+      <p>Q6: In Sig's ReferenceCounter, why does the last releaser do a <code>.acquire</code> load after the fetchSub?</p>
+      <div class="options">
+        <div class="option" onclick="answer(6, this, 'b')">A) To check if the counter reached zero</div>
+        <div class="option" onclick="answer(6, this, 'a')">B) To "acquire" all writes from other threads that released before us, ensuring safe destruction</div>
+        <div class="option" onclick="answer(6, this, 'b')">C) To wake up waiting threads</div>
+        <div class="option" onclick="answer(6, this, 'b')">D) It's a bug - it's not necessary</div>
+      </div>
+      <div class="feedback" id="fb6"></div>
+    </div>
+  </div>
+
+  <button class="complete-btn" id="completeBtn" onclick="completeModule()">Complete Module & Earn 150 XP</button>
+</div>
+
+<script>
+const TOTAL_QUESTIONS = 6;
+const MODULE_ID = '04';
+const MODULE_XP = 150;
+let answered = {};
+let correctCount = 0;
+
+const EXPLANATIONS = {
+  1: 'Without atomics, operations like counter++ are actually 3 steps (load, add, store). Two threads can both load the same old value, add to it, and store - losing one update. CPUs also reorder memory accesses.',
+  2: 'Release ordering prevents the CPU/compiler from reordering prior writes past this point. Combined with an acquire-load in another thread, it creates a "happens-before" relationship.',
+  3: 'The producer writes slot.value THEN does a release-store of WRITTEN_TO. Release guarantees the value write cannot be reordered after the flag write. When a consumer does an acquire-load and sees WRITTEN_TO, it is guaranteed to also see the value.',
+  4: 'Monotonic only guarantees atomicity - the operation completes without tearing. It gives no ordering guarantees relative to other memory operations. Use it when you just need a correct count and don\'t synchronize other data.',
+  5: 'CAS atomically checks if a value equals expected, and only then replaces it with new_value. If it doesn\'t match (another thread changed it), the operation fails and you typically retry in a loop.',
+  6: 'When Thread A is the last to release, it must see all memory writes that Threads B, C, etc. made while they held their references. The acquire-load after seeing refs==1 establishes happens-before with all prior releasers\' release-stores.',
+};
+
+function answer(qNum, el, correctness) {
+  if (answered[qNum]) return;
+  answered[qNum] = true;
+  const options = el.parentElement.querySelectorAll('.option');
+  options.forEach(o => o.classList.add('disabled'));
+  const fb = document.getElementById('fb' + qNum);
+  if (correctness === 'a') {
+    el.classList.add('correct');
+    fb.className = 'feedback show correct';
+    fb.textContent = 'Correct! ' + EXPLANATIONS[qNum];
+    correctCount++;
+  } else {
+    el.classList.add('wrong');
+    fb.className = 'feedback show wrong';
+    fb.textContent = 'Not quite. ' + EXPLANATIONS[qNum];
+    options.forEach(o => { if (o.onclick.toString().includes("'a'")) o.classList.add('correct'); });
+  }
+  if (Object.keys(answered).length === TOTAL_QUESTIONS) {
+    document.getElementById('completeBtn').classList.add('show');
+  }
+}
+
+function completeModule() {
+  const progress = JSON.parse(localStorage.getItem('sig_course_progress') || '{}');
+  progress[MODULE_ID] = { completed: true, xp: Math.round(MODULE_XP * (correctCount / TOTAL_QUESTIONS)), questionsAnswered: TOTAL_QUESTIONS, correctAnswers: correctCount, timestamp: Date.now() };
+  localStorage.setItem('sig_course_progress', JSON.stringify(progress));
+  window.location.href = 'index.html';
+}
+// Challenge: Pick ordering
+const ch1_scenarios = [
+  { scenario: 'Incrementing a stats counter (no other data depends on it)', code: '_ = counter.fetchAdd(1, ???);', answer: 'monotonic', explain: 'Just atomicity needed. No other data is synchronized by this counter.' },
+  { scenario: 'Publishing data: write value, then set ready flag', code: 'shared_value.* = 42;\nready.store(true, ???);', answer: 'release', explain: 'Release prevents the value write from being reordered after the flag store.' },
+  { scenario: 'Consuming data: check ready flag, then read value', code: 'if (ready.load(???)) {\n    use(shared_value.*);\n}', answer: 'acquire', explain: 'Acquire prevents the value read from being reordered before the flag load.' },
+  { scenario: 'Channel slot: atomically set WRITTEN_TO flag after writing the value', code: 'slot.value = msg;\n_ = slot.state.fetchOr(WRITTEN_TO, ???);', answer: 'release', explain: 'Same as publishing: the value write must be visible before the flag.' },
+  { scenario: 'Lock-free stack push: CAS on the head pointer', code: 'if (head.cmpxchgWeak(old, new, ???, .monotonic)) |_| retry;', answer: 'acq_rel', explain: 'Acquire to see what was written by previous pusher; release to make our writes visible to next pop.' },
+  { scenario: 'ReferenceCounter: decrement refs (last releaser destroys)', code: 'const prior = self.state.fetchSub(refs_one, ???);', answer: 'release', explain: 'Release ensures all writes made while holding the ref are visible to whoever destroys the resource.' },
+];
+let ch1_idx=0,ch1_s=0,ch1_t=0,ch1_done=false;
+function ch1_next() {
+  ch1_idx = Math.floor(Math.random()*ch1_scenarios.length);
+  ch1_done = false;
+  const s = ch1_scenarios[ch1_idx];
+  document.getElementById('ch1_scenario').textContent = s.scenario;
+  document.getElementById('ch1_code').textContent = s.code;
+  document.getElementById('ch1_fb').textContent = '';
+  document.querySelectorAll('.ch1-btn').forEach(b => { b.style.background='#1a1f2e'; b.style.borderColor='#2a3040'; b.style.pointerEvents='auto'; });
+}
+function ch1_pick(v) {
+  if (ch1_done) return;
+  ch1_done = true; ch1_t++;
+  document.querySelectorAll('.ch1-btn').forEach(b => b.style.pointerEvents='none');
+  const s = ch1_scenarios[ch1_idx];
+  if (v === s.answer) { ch1_s++; document.getElementById('ch1_fb').innerHTML=`<span style="color:#10b981">Correct! ${s.explain}</span>`; }
+  else { document.getElementById('ch1_fb').innerHTML=`<span style="color:#ef4444">Answer: .${s.answer}. ${s.explain}</span>`; }
+  document.getElementById('ch1_score').textContent=ch1_s;
+  document.getElementById('ch1_t').textContent=ch1_t;
+}
+ch1_next();
+</script>
+</body>
+</html>

@@ -1,0 +1,225 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Low-Level Fundamentals 101 - Sig Project Course</title>
+<style>
+* { margin: 0; padding: 0; box-sizing: border-box; }
+body {
+  font-family: 'JetBrains Mono', 'Fira Code', monospace;
+  background: #0a0e17;
+  color: #e0e6f0;
+  min-height: 100vh;
+  padding: 2rem;
+}
+.container { max-width: 900px; margin: 0 auto; }
+h1 {
+  font-size: 2.2rem;
+  background: linear-gradient(135deg, #00d4ff, #7c3aed);
+  -webkit-background-clip: text;
+  -webkit-text-fill-color: transparent;
+  margin-bottom: 0.5rem;
+}
+.subtitle { color: #8892a8; font-size: 1rem; margin-bottom: 2rem; }
+.progress-bar {
+  background: #1a1f2e;
+  border-radius: 8px;
+  height: 12px;
+  margin-bottom: 2rem;
+  overflow: hidden;
+  border: 1px solid #2a3040;
+}
+.progress-fill {
+  height: 100%;
+  background: linear-gradient(90deg, #00d4ff, #7c3aed);
+  border-radius: 8px;
+  transition: width 0.5s ease;
+}
+.stats {
+  display: flex;
+  gap: 2rem;
+  margin-bottom: 2rem;
+  flex-wrap: wrap;
+}
+.stat-box {
+  background: #12172a;
+  border: 1px solid #2a3040;
+  border-radius: 8px;
+  padding: 1rem 1.5rem;
+  flex: 1;
+  min-width: 150px;
+}
+.stat-box .value { font-size: 1.8rem; color: #00d4ff; font-weight: bold; }
+.stat-box .label { color: #8892a8; font-size: 0.8rem; text-transform: uppercase; }
+.modules { display: flex; flex-direction: column; gap: 1rem; }
+.module {
+  background: #12172a;
+  border: 1px solid #2a3040;
+  border-radius: 12px;
+  padding: 1.5rem;
+  display: flex;
+  align-items: center;
+  gap: 1.5rem;
+  text-decoration: none;
+  color: inherit;
+  transition: all 0.2s ease;
+  cursor: pointer;
+}
+.module:hover {
+  border-color: #00d4ff;
+  transform: translateX(4px);
+  box-shadow: 0 0 20px rgba(0, 212, 255, 0.1);
+}
+.module.locked { opacity: 0.4; cursor: not-allowed; }
+.module.completed { border-color: #10b981; }
+.module-num {
+  width: 48px; height: 48px;
+  border-radius: 50%;
+  display: flex; align-items: center; justify-content: center;
+  font-size: 1.2rem; font-weight: bold;
+  background: #1a1f2e;
+  border: 2px solid #2a3040;
+  flex-shrink: 0;
+}
+.module.completed .module-num { border-color: #10b981; color: #10b981; }
+.module-info { flex: 1; }
+.module-title { font-size: 1.1rem; font-weight: bold; margin-bottom: 0.3rem; }
+.module-desc { color: #8892a8; font-size: 0.85rem; }
+.module-badge {
+  padding: 0.3rem 0.8rem;
+  border-radius: 20px;
+  font-size: 0.7rem;
+  text-transform: uppercase;
+  font-weight: bold;
+}
+.badge-new { background: #1a2940; color: #00d4ff; }
+.badge-done { background: #0f2922; color: #10b981; }
+.badge-lock { background: #1a1a2e; color: #6366f1; }
+.reset-btn {
+  margin-top: 2rem;
+  background: #2a1a1a;
+  border: 1px solid #4a2020;
+  color: #ef4444;
+  padding: 0.7rem 1.5rem;
+  border-radius: 8px;
+  cursor: pointer;
+  font-family: inherit;
+  font-size: 0.85rem;
+}
+.reset-btn:hover { background: #3a2020; }
+.how-to {
+  margin-top: 2rem;
+  background: #12172a;
+  border: 1px solid #2a3040;
+  border-radius: 12px;
+  padding: 1.5rem;
+}
+.how-to h3 { color: #7c3aed; margin-bottom: 0.8rem; }
+.how-to p { color: #8892a8; font-size: 0.85rem; line-height: 1.6; }
+</style>
+</head>
+<body>
+<div class="container">
+  <h1>Low-Level Fundamentals 101</h1>
+  <p class="subtitle">Master the concepts behind the Sig Solana Validator Client</p>
+
+  <div class="progress-bar">
+    <div class="progress-fill" id="progressFill" style="width: 0%"></div>
+  </div>
+
+  <div class="stats">
+    <div class="stat-box"><div class="value" id="completed">0</div><div class="label">Completed</div></div>
+    <div class="stat-box"><div class="value" id="totalQ">0</div><div class="label">Questions Answered</div></div>
+    <div class="stat-box"><div class="value" id="xp">0</div><div class="label">XP Earned</div></div>
+  </div>
+
+  <div class="modules" id="moduleList"></div>
+
+  <div class="how-to">
+    <h3>How This Works</h3>
+    <p>Each module teaches a fundamental low-level concept used in the Sig project.
+    You'll read explanations with real code examples from the codebase, then answer
+    quiz questions to earn XP. Complete modules unlock the next ones. Your progress
+    is saved in localStorage - you can close the browser and come back anytime.</p>
+  </div>
+
+  <button class="reset-btn" onclick="resetProgress()">Reset All Progress</button>
+</div>
+
+<script>
+const MODULES = [
+  { id: '01', file: '01-bits-and-bytes.html', title: 'Bits & Bytes', desc: 'Binary representation, hex, bitwise operations, packed structs', xp: 100 },
+  { id: '02', file: '02-memory-layout.html', title: 'Memory Layout', desc: 'Pointers, alignment, stack vs heap, extern/packed structs', xp: 120 },
+  { id: '03', file: '03-allocators.html', title: 'Allocators', desc: 'Explicit allocation, arena allocators, errdefer patterns', xp: 120 },
+  { id: '04', file: '04-atomics.html', title: 'Atomics & Ordering', desc: 'Atomic operations, memory ordering, acquire/release semantics', xp: 150 },
+  { id: '05', file: '05-simd.html', title: 'SIMD Vectors', desc: 'Vector operations, @Vector, parallel byte comparison', xp: 130 },
+  { id: '06', file: '06-hashing.html', title: 'Hash Functions & Bloom Filters', desc: 'FNV, AHash, gxhash, bloom filter probability', xp: 140 },
+  { id: '07', file: '07-cryptography.html', title: 'Cryptography Primitives', desc: 'Ed25519 signatures, SHA-256, AES-NI, Proof of History', xp: 160 },
+  { id: '08', file: '08-networking.html', title: 'Network Programming', desc: 'UDP sockets, POSIX APIs, packet formats, QUIC basics', xp: 140 },
+  { id: '09', file: '09-erasure-coding.html', title: 'Erasure Coding', desc: 'Reed-Solomon, Galois fields, Vandermonde matrices', xp: 170 },
+  { id: '10', file: '10-concurrency.html', title: 'Lock-Free Concurrency', desc: 'MPSC channels, reference counting, thread pools, futex', xp: 160 },
+  { id: '11', file: '11-assembly-basics.html', title: 'Assembly: The CPU\'s Language', desc: 'x86-64 registers, basic instructions, MOV/ADD/CMP/JMP, LOCK prefix', xp: 180 },
+  { id: '12', file: '12-assembly-memory.html', title: 'Assembly: Stack & Calls', desc: 'Stack frames, calling conventions, System V ABI, addressing modes', xp: 170 },
+  { id: '13', file: '13-assembly-simd.html', title: 'Assembly: SIMD & Crypto', desc: 'SSE/AVX instructions, SHA-NI, AES-NI, how @Vector compiles', xp: 190 },
+];
+
+function getProgress() {
+  return JSON.parse(localStorage.getItem('sig_course_progress') || '{}');
+}
+
+function resetProgress() {
+  if (confirm('Reset all progress? This cannot be undone.')) {
+    localStorage.removeItem('sig_course_progress');
+    render();
+  }
+}
+
+function render() {
+  const progress = getProgress();
+  const list = document.getElementById('moduleList');
+  list.innerHTML = '';
+
+  let completedCount = 0;
+  let totalQuestions = 0;
+  let totalXp = 0;
+
+  MODULES.forEach((mod, i) => {
+    const modProgress = progress[mod.id] || {};
+    const isCompleted = modProgress.completed;
+    const isUnlocked = i === 0 || (progress[MODULES[i-1].id] || {}).completed;
+
+    if (isCompleted) {
+      completedCount++;
+      totalXp += modProgress.xp || 0;
+      totalQuestions += modProgress.questionsAnswered || 0;
+    }
+
+    const el = document.createElement('a');
+    el.className = 'module' + (isCompleted ? ' completed' : '') + (!isUnlocked ? ' locked' : '');
+    if (isUnlocked) el.href = mod.file;
+    if (!isUnlocked) el.onclick = (e) => e.preventDefault();
+
+    el.innerHTML = `
+      <div class="module-num">${mod.id}</div>
+      <div class="module-info">
+        <div class="module-title">${mod.title}</div>
+        <div class="module-desc">${mod.desc}</div>
+      </div>
+      <span class="module-badge ${isCompleted ? 'badge-done' : (!isUnlocked ? 'badge-lock' : 'badge-new')}">
+        ${isCompleted ? 'Done' : (!isUnlocked ? 'Locked' : 'Start')}
+      </span>
+    `;
+    list.appendChild(el);
+  });
+
+  document.getElementById('completed').textContent = completedCount;
+  document.getElementById('totalQ').textContent = totalQuestions;
+  document.getElementById('xp').textContent = totalXp;
+  document.getElementById('progressFill').style.width = (completedCount / MODULES.length * 100) + '%';
+}
+
+render();
+</script>
+</body>
+</html>

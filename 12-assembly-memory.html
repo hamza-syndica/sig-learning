@@ -1,0 +1,441 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Module 12: Assembly - Stack & Calling Conventions</title>
+<style>
+* { margin: 0; padding: 0; box-sizing: border-box; }
+body { font-family: 'JetBrains Mono', 'Fira Code', monospace; background: #0a0e17; color: #e0e6f0; min-height: 100vh; padding: 2rem; line-height: 1.7; }
+.container { max-width: 800px; margin: 0 auto; }
+.nav { display: flex; justify-content: space-between; align-items: center; margin-bottom: 2rem; }
+.nav a { color: #00d4ff; text-decoration: none; font-size: 0.9rem; }
+h1 { font-size: 1.8rem; color: #00d4ff; margin-bottom: 0.3rem; }
+h2 { font-size: 1.3rem; color: #7c3aed; margin: 2rem 0 1rem; border-bottom: 1px solid #2a3040; padding-bottom: 0.5rem; }
+h3 { font-size: 1.1rem; color: #e0e6f0; margin: 1.5rem 0 0.8rem; }
+.module-tag { color: #8892a8; font-size: 0.85rem; margin-bottom: 1.5rem; }
+p { margin-bottom: 1rem; color: #c0c8d8; }
+code { background: #1a1f2e; padding: 0.15rem 0.4rem; border-radius: 4px; font-size: 0.9em; color: #00d4ff; }
+pre { background: #0f1320; border: 1px solid #2a3040; border-radius: 8px; padding: 1.2rem; margin: 1rem 0; overflow-x: auto; font-size: 0.85rem; line-height: 1.5; }
+pre code { background: none; padding: 0; color: #e0e6f0; }
+.sig-note { background: #0f1a2e; border-left: 3px solid #00d4ff; padding: 1rem; margin: 1rem 0; border-radius: 0 8px 8px 0; }
+.sig-note strong { color: #00d4ff; }
+.stack-diagram { background: #0f1320; border: 1px solid #2a3040; border-radius: 8px; padding: 1.5rem; margin: 1rem 0; font-size: 0.8rem; white-space: pre; line-height: 1.5; }
+.quiz-section { background: #12172a; border: 1px solid #2a3040; border-radius: 12px; padding: 1.5rem; margin: 2rem 0; }
+.quiz-section h3 { color: #f59e0b; margin-top: 0; }
+.question { margin: 1.5rem 0; }
+.question p { color: #e0e6f0; font-weight: bold; margin-bottom: 0.8rem; }
+.options { display: flex; flex-direction: column; gap: 0.5rem; }
+.option { background: #1a1f2e; border: 1px solid #2a3040; border-radius: 8px; padding: 0.8rem 1rem; cursor: pointer; transition: all 0.2s; }
+.option:hover { border-color: #00d4ff; }
+.option.correct { border-color: #10b981; background: #0f2922; }
+.option.wrong { border-color: #ef4444; background: #2a1a1a; }
+.option.disabled { pointer-events: none; opacity: 0.7; }
+.feedback { margin-top: 0.8rem; padding: 0.8rem; border-radius: 8px; display: none; font-size: 0.9rem; }
+.feedback.show { display: block; }
+.feedback.correct { background: #0f2922; color: #10b981; }
+.feedback.wrong { background: #2a1a1a; color: #ef4444; }
+.complete-btn { background: linear-gradient(135deg, #00d4ff, #7c3aed); border: none; color: white; padding: 1rem 2rem; border-radius: 8px; font-family: inherit; font-size: 1rem; cursor: pointer; margin-top: 2rem; display: none; font-weight: bold; }
+.complete-btn.show { display: inline-block; }
+.xp-badge { display: inline-block; background: #1a2940; color: #f59e0b; padding: 0.2rem 0.6rem; border-radius: 12px; font-size: 0.75rem; margin-left: 0.5rem; }
+</style>
+</head>
+<body>
+<div class="container">
+  <div class="nav">
+    <a href="index.html">< Back to Course</a>
+    <span class="xp-badge">+170 XP</span>
+  </div>
+
+  <h1>Module 12: Stack Frames & Calling Conventions</h1>
+  <p class="module-tag">Function calls in assembly, the stack, System V ABI, addressing modes</p>
+
+  <h2>1. The Stack: A Region of Memory</h2>
+  <p>The stack is a region of memory used for function calls. It grows <strong>downward</strong> (toward lower addresses) on x86-64.</p>
+
+  <div class="stack-diagram">
+<span style="color:#8892a8;">High addresses (top of memory)</span>
+<span style="color:#ef4444;">┌──────────────────────────────────────┐</span>
+<span style="color:#ef4444;">│</span>  ... main()'s variables ...          <span style="color:#ef4444;">│</span>  <span style="color:#8892a8;"><- main's stack frame</span>
+<span style="color:#ef4444;">├──────────────────────────────────────┤</span>
+<span style="color:#ef4444;">│</span>  return address (back to main)       <span style="color:#ef4444;">│</span>  <span style="color:#8892a8;"><- pushed by CALL</span>
+<span style="color:#f59e0b;">├──────────────────────────────────────┤</span>
+<span style="color:#f59e0b;">│</span>  saved RBP (main's base pointer)     <span style="color:#f59e0b;">│</span>
+<span style="color:#f59e0b;">│</span>  local variable: buffer[1232]        <span style="color:#f59e0b;">│</span>  <span style="color:#8892a8;"><- processShred's frame</span>
+<span style="color:#f59e0b;">│</span>  local variable: count                <span style="color:#f59e0b;">│</span>
+<span style="color:#f59e0b;">├──────────────────────────────────────┤</span>
+<span style="color:#10b981;">│</span>  return address (back to processShred)<span style="color:#10b981;">│</span>  <span style="color:#8892a8;"><- pushed by CALL</span>
+<span style="color:#10b981;">│</span>  ... helper()'s frame ...            <span style="color:#10b981;">│</span>
+<span style="color:#10b981;">│</span>                                      <span style="color:#10b981;">│</span>
+<span style="color:#10b981;">└──────────────────────────────────────┘</span> <span style="color:#00d4ff;"><- RSP (current stack top)</span>
+<span style="color:#8892a8;">Low addresses (stack grows this way ↓)</span>
+  </div>
+
+  <h2>2. CALL and RET: Function Calls</h2>
+  <pre><code>; CALL instruction does TWO things:
+;   1. Push the return address onto the stack (RSP -= 8, [RSP] = next_instruction)
+;   2. Jump to the target function
+
+call processShred    ; equivalent to:
+                     ;   push rip+5       (save where to come back)
+                     ;   jmp processShred  (jump to function)
+
+; RET instruction does the opposite:
+;   1. Pop the return address from the stack
+;   2. Jump to that address
+
+ret                  ; equivalent to:
+                     ;   pop rip          (jump back to caller)</code></pre>
+
+  <h2>3. System V x86-64 Calling Convention (Linux)</h2>
+  <p>Rules every function must follow on Linux. This is how Zig functions communicate:</p>
+
+  <pre><code>; Arguments passed in registers (fast! no memory):
+;   1st arg: RDI
+;   2nd arg: RSI
+;   3rd arg: RDX
+;   4th arg: RCX
+;   5th arg: R8
+;   6th arg: R9
+;   7th+ args: pushed on stack (rare in practice)
+
+; Return value: RAX (and RDX for 128-bit returns)
+
+; Caller-saved (function may destroy these - save them yourself):
+;   RAX, RCX, RDX, RSI, RDI, R8, R9, R10, R11
+;   XMM0-XMM15 (SIMD registers)
+
+; Callee-saved (function MUST restore before returning):
+;   RBX, RBP, R12, R13, R14, R15
+;   (If a function uses these, it must push/pop them)
+
+; Stack: must be 16-byte aligned before CALL instruction</code></pre>
+
+  <h3>Example: Zig function to assembly</h3>
+  <pre><code>// Zig:
+fn processPacket(socket: *UdpSocket, buffer: []u8, port: u16) u64 {
+    // socket is in RDI
+    // buffer.ptr is in RSI, buffer.len is in RDX
+    // port is in RCX (but only CX used since it's u16)
+    _ = socket;
+    _ = buffer;
+    return @as(u64, port) + buffer.len;
+}
+
+// Assembly output:
+; processPacket:
+;   movzx eax, cx       ; zero-extend u16 port (CX) to 64-bit (RAX)
+;   add   rax, rdx      ; add buffer.len (RDX) to result
+;   ret                  ; return RAX</code></pre>
+
+  <h2>4. Stack Frame Setup (Prologue/Epilogue)</h2>
+  <pre><code>; Function prologue (set up stack frame):
+my_function:
+    push rbp            ; save caller's base pointer (callee-saved!)
+    mov  rbp, rsp       ; set our base pointer to current stack top
+    sub  rsp, 48        ; allocate 48 bytes for local variables
+    ;                    ; (RSP must stay 16-byte aligned)
+
+    ; ... function body ...
+    ; Local vars accessed as [rbp - 8], [rbp - 16], etc.
+
+; Function epilogue (tear down stack frame):
+    mov  rsp, rbp       ; deallocate locals (restore stack pointer)
+    pop  rbp            ; restore caller's base pointer
+    ret                 ; return to caller
+
+; Or the shorthand:
+    leave               ; = mov rsp, rbp + pop rbp
+    ret</code></pre>
+
+  <div class="sig-note">
+    <strong>Zig optimization:</strong> For small functions (leaf functions that don't call others), Zig often skips the prologue/epilogue entirely - no push/pop, just uses RSP-relative addressing. This is called a "leaf frame" and is faster.
+  </div>
+
+  <h2>5. Addressing Modes</h2>
+  <p>How x86-64 references memory. The general form is: <code>[base + index*scale + displacement]</code></p>
+
+  <pre><code>; Direct (absolute address - rare in 64-bit):
+mov rax, [0x12345678]
+
+; Register indirect (pointer dereference):
+mov rax, [rbx]           ; rax = *rbx (load 8 bytes from address in rbx)
+
+; Base + displacement (struct field access):
+mov rax, [rbx + 16]     ; rax = *(rbx + 16)
+;                         ; Like: struct_ptr->field at offset 16
+
+; Base + index*scale (array access):
+mov rax, [rbx + rcx*8]  ; rax = array[rcx] where element size is 8
+;                         ; rbx = array base, rcx = index, 8 = sizeof(u64)
+
+; Full form (used by LEA for complex address calculations):
+lea rax, [rbx + rcx*4 + 32]  ; rax = rbx + rcx*4 + 32
+;                               ; scale can be 1, 2, 4, or 8</code></pre>
+
+  <h3>How Zig struct access translates:</h3>
+  <pre><code>// Zig:
+const Slot = struct {
+    state: Atomic(usize),  // offset 0, size 8
+    value: T,              // offset 8
+};
+// Accessing slot.state:
+const state = slot.state.load(.acquire);
+
+// Assembly (slot pointer in RDI):
+mov  rax, [rdi + 0]      ; load state (at offset 0 from slot pointer)
+
+// Accessing slot.value (offset 8):
+mov  rax, [rdi + 8]      ; load value (at offset 8)
+
+// Array of slots: slots[i].state
+// RBX = slots base, RCX = index, slot size = 16 bytes
+mov  rax, [rbx + rcx*16 + 0]   ; slots[rcx].state
+mov  rdx, [rbx + rcx*16 + 8]   ; slots[rcx].value</code></pre>
+
+  <h2>6. Syscalls: Talking to the OS</h2>
+  <pre><code>; On Linux x86-64, syscalls use a special convention:
+;   Syscall number: RAX
+;   Arguments: RDI, RSI, RDX, R10, R8, R9
+;   Return: RAX
+;   Instruction: SYSCALL (enters kernel mode)
+
+; Example: write(fd=1, buf, len) - the write syscall
+mov  rax, 1           ; syscall number 1 = sys_write
+mov  rdi, 1           ; fd = 1 (stdout)
+lea  rsi, [message]   ; buffer pointer
+mov  rdx, 13          ; length
+syscall               ; invoke kernel
+
+; Example: socket(AF_INET, SOCK_DGRAM, 0) - what Sig's UdpSocket does
+mov  rax, 41          ; syscall number 41 = sys_socket
+mov  rdi, 2           ; AF_INET = 2
+mov  rsi, 2           ; SOCK_DGRAM = 2 (UDP)
+mov  rdx, 0           ; protocol = 0
+syscall               ; returns socket fd in RAX</code></pre>
+
+  <h2>7. Real Example: Sig's Pubkey.equals() in Assembly</h2>
+  <pre><code>// Zig source:
+pub fn equals(self: *const Pubkey, other: *const Pubkey) bool {
+    const xx: @Vector(32, u8) = self.data;
+    const yy: @Vector(32, u8) = other.data;
+    return @reduce(.And, xx == yy);
+}
+
+// Likely assembly output (AVX2):
+; equals:
+;   vmovdqu ymm0, [rdi]       ; load self.data (32 bytes) into YMM0
+;   vmovdqu ymm1, [rsi]       ; load other.data (32 bytes) into YMM1
+;   vpcmpeqb ymm0, ymm0, ymm1  ; compare all 32 bytes, result: 0xFF if equal, 0x00 if not
+;   vpmovmskb eax, ymm0       ; extract MSB of each byte into EAX (32-bit mask)
+;   cmp  eax, 0xFFFFFFFF      ; all 32 bytes equal?
+;   sete al                    ; AL = 1 if equal, 0 if not
+;   vzeroupper                 ; clean up YMM state
+;   ret
+
+// That's comparing 32 bytes in ~5 instructions!
+// Without SIMD it would be 32 comparisons + 32 branches.</code></pre>
+
+  <h2>8. Understanding errdefer in Assembly</h2>
+  <pre><code>// Zig:
+fn init(allocator: Allocator) !*Buffer {
+    const buf = try allocator.create(Buffer);
+    errdefer allocator.destroy(buf);
+    try buf.setup();
+    return buf;
+}
+
+// Assembly (simplified):
+; init:
+    push rbx                ; save callee-saved register (we'll use it)
+    mov  rbx, rdi           ; save allocator in RBX (callee-saved)
+
+    ; call allocator.create(Buffer)
+    call [rdi + vtable_create_offset]
+    test rax, rax           ; check if allocation failed (returned error)
+    jz   .alloc_failed      ; if null/error, jump to error path
+
+    push rax                ; save buffer pointer on stack
+    mov  rdi, rax           ; pass buffer as first arg
+    call Buffer_setup       ; call buf.setup()
+    test rax, rax           ; check error
+    jnz  .setup_failed      ; if error, jump to cleanup
+
+    pop  rax                ; restore buffer pointer (success path)
+    pop  rbx                ; restore callee-saved
+    ret                     ; return buffer in RAX
+
+.setup_failed:              ; errdefer path!
+    pop  rdi                ; get buffer pointer
+    mov  rsi, rbx           ; allocator
+    call allocator_destroy  ; free the buffer (errdefer!)
+.alloc_failed:
+    ; set error return
+    pop  rbx
+    ret</code></pre>
+
+  <!-- CHALLENGE SECTION -->
+  <h2>Challenges</h2>
+  <div class="quiz-section" style="border-color: #7c3aed;">
+    <h3 style="color: #7c3aed;">Challenge: Calling Convention Quiz</h3>
+    <p style="color:#c0c8d8;">Match the function signature to the correct register assignment (System V ABI).</p>
+    <div style="margin:1rem 0;">
+      <pre style="background:#0f1320;border:1px solid #2a3040;border-radius:6px;padding:0.8rem;font-size:0.85rem;"><code id="ch1_sig"></code></pre>
+      <p style="color:#e0e6f0;margin-top:0.5rem;" id="ch1_ask"></p>
+    </div>
+    <div style="display:flex;gap:0.5rem;flex-wrap:wrap;" id="ch1_opts"></div>
+    <div id="ch1_fb" style="margin-top:0.8rem;font-size:0.9rem;min-height:1.5rem;"></div>
+    <button onclick="ch1_gen()" style="background:#1a2940;border:none;color:#00d4ff;padding:0.5rem 1rem;border-radius:6px;cursor:pointer;font-family:inherit;margin-top:0.5rem;">Next</button>
+    <div style="color:#8892a8;font-size:0.8rem;margin-top:0.3rem;">Score: <span id="ch1_score">0</span>/<span id="ch1_total">0</span></div>
+  </div>
+
+  <!-- QUIZ -->
+  <h2>Quiz Time!</h2>
+  <div class="quiz-section">
+    <h3>Test Your Understanding</h3>
+
+    <div class="question" id="q1">
+      <p>Q1: What does <code>CALL</code> do to the stack?</p>
+      <div class="options">
+        <div class="option" onclick="answer(1, this, 'a')">A) Pushes the return address (next instruction) onto the stack, then jumps to the target</div>
+        <div class="option" onclick="answer(1, this, 'b')">B) Pushes all registers onto the stack</div>
+        <div class="option" onclick="answer(1, this, 'b')">C) Allocates a new stack frame automatically</div>
+        <div class="option" onclick="answer(1, this, 'b')">D) Just jumps to the function (like JMP)</div>
+      </div>
+      <div class="feedback" id="fb1"></div>
+    </div>
+
+    <div class="question" id="q2">
+      <p>Q2: In System V ABI, what register holds the RETURN value of a function?</p>
+      <div class="options">
+        <div class="option" onclick="answer(2, this, 'b')">A) RDI</div>
+        <div class="option" onclick="answer(2, this, 'a')">B) RAX</div>
+        <div class="option" onclick="answer(2, this, 'b')">C) RSP</div>
+        <div class="option" onclick="answer(2, this, 'b')">D) R8</div>
+      </div>
+      <div class="feedback" id="fb2"></div>
+    </div>
+
+    <div class="question" id="q3">
+      <p>Q3: What does <code>mov rax, [rbx + rcx*8]</code> do?</p>
+      <div class="options">
+        <div class="option" onclick="answer(3, this, 'b')">A) Moves RBX + RCX*8 into RAX</div>
+        <div class="option" onclick="answer(3, this, 'a')">B) Loads 8 bytes from memory address (rbx + rcx*8) into RAX - like array[rcx] for u64 elements</div>
+        <div class="option" onclick="answer(3, this, 'b')">C) Multiplies RCX by 8 and stores in RAX</div>
+        <div class="option" onclick="answer(3, this, 'b')">D) Moves 8 bytes from RAX into memory</div>
+      </div>
+      <div class="feedback" id="fb3"></div>
+    </div>
+
+    <div class="question" id="q4">
+      <p>Q4: Why must the stack be 16-byte aligned before a CALL instruction?</p>
+      <div class="options">
+        <div class="option" onclick="answer(4, this, 'a')">A) SIMD instructions require 16-byte aligned stack accesses; the ABI guarantees this</div>
+        <div class="option" onclick="answer(4, this, 'b')">B) Because the return address is 16 bytes</div>
+        <div class="option" onclick="answer(4, this, 'b')">C) For security (prevents buffer overflows)</div>
+        <div class="option" onclick="answer(4, this, 'b')">D) It's not required, just a convention</div>
+      </div>
+      <div class="feedback" id="fb4"></div>
+    </div>
+
+    <div class="question" id="q5">
+      <p>Q5: What's the difference between <code>MOV</code> and <code>LEA</code> with memory operands?</p>
+      <div class="options">
+        <div class="option" onclick="answer(5, this, 'b')">A) LEA is faster</div>
+        <div class="option" onclick="answer(5, this, 'a')">B) MOV loads the VALUE from memory; LEA computes the ADDRESS without accessing memory</div>
+        <div class="option" onclick="answer(5, this, 'b')">C) LEA can only be used with arrays</div>
+        <div class="option" onclick="answer(5, this, 'b')">D) They're identical</div>
+      </div>
+      <div class="feedback" id="fb5"></div>
+    </div>
+
+    <div class="question" id="q6">
+      <p>Q6: What are "callee-saved" registers?</p>
+      <div class="options">
+        <div class="option" onclick="answer(6, this, 'a')">A) Registers a called function must preserve/restore - the caller can trust they won't change</div>
+        <div class="option" onclick="answer(6, this, 'b')">B) Registers that are saved to disk</div>
+        <div class="option" onclick="answer(6, this, 'b')">C) Registers only the callee can use</div>
+        <div class="option" onclick="answer(6, this, 'b')">D) Registers automatically saved by CALL</div>
+      </div>
+      <div class="feedback" id="fb6"></div>
+    </div>
+  </div>
+
+  <button class="complete-btn" id="completeBtn" onclick="completeModule()">Complete Module & Earn 170 XP</button>
+</div>
+
+<script>
+const TOTAL_QUESTIONS = 6;
+const MODULE_ID = '12';
+const MODULE_XP = 170;
+let answered = {};
+let correctCount = 0;
+
+const EXPLANATIONS = {
+  1: 'CALL does exactly two things: (1) push the address of the NEXT instruction onto the stack (RSP-=8, [RSP]=return_addr), and (2) jump to the target. RET does the reverse: pop the address and jump to it.',
+  2: 'RAX holds the return value. For 128-bit returns, RDX:RAX is used. For floating-point returns, XMM0 is used. The caller reads RAX after the function returns.',
+  3: 'The square brackets [] denote a memory access. rbx + rcx*8 computes an address (like base + index * element_size for a u64 array), and the CPU loads 8 bytes from that address into RAX.',
+  4: 'The System V ABI requires 16-byte stack alignment at CALL to ensure any function can use SSE/AVX instructions (which require 16-byte aligned operands) on stack-allocated data without extra alignment code.',
+  5: 'MOV [rbx+8] loads the VALUE stored at address rbx+8. LEA [rbx+8] just computes rbx+8 as a number and stores it - no memory access occurs. LEA is often used as a fast 3-operand add/multiply.',
+  6: 'Callee-saved (RBX, RBP, R12-R15): if a function wants to use these registers, it must push them at the start and pop them before returning. The caller can rely on these being unchanged after a call.',
+};
+
+function answer(qNum, el, correctness) {
+  if (answered[qNum]) return;
+  answered[qNum] = true;
+  const options = el.parentElement.querySelectorAll('.option');
+  options.forEach(o => o.classList.add('disabled'));
+  const fb = document.getElementById('fb' + qNum);
+  if (correctness === 'a') {
+    el.classList.add('correct');
+    fb.className = 'feedback show correct';
+    fb.textContent = 'Correct! ' + EXPLANATIONS[qNum];
+    correctCount++;
+  } else {
+    el.classList.add('wrong');
+    fb.className = 'feedback show wrong';
+    fb.textContent = 'Not quite. ' + EXPLANATIONS[qNum];
+    options.forEach(o => { if (o.onclick.toString().includes("'a'")) o.classList.add('correct'); });
+  }
+  if (Object.keys(answered).length === TOTAL_QUESTIONS) {
+    document.getElementById('completeBtn').classList.add('show');
+  }
+}
+
+function completeModule() {
+  const progress = JSON.parse(localStorage.getItem('sig_course_progress') || '{}');
+  progress[MODULE_ID] = { completed: true, xp: Math.round(MODULE_XP * (correctCount / TOTAL_QUESTIONS)), questionsAnswered: TOTAL_QUESTIONS, correctAnswers: correctCount, timestamp: Date.now() };
+  localStorage.setItem('sig_course_progress', JSON.stringify(progress));
+  window.location.href = 'index.html';
+}
+// Challenge: Calling convention
+const regs=['RDI','RSI','RDX','RCX','R8','R9','RAX'];
+const ch1_questions=[
+  {sig:'fn process(socket: *Socket, buf: []u8, port: u16) u64',ask:'Where is the 1st arg (socket)?',ans:'RDI'},
+  {sig:'fn process(socket: *Socket, buf: []u8, port: u16) u64',ask:'Where is buf.ptr (2nd arg)?',ans:'RSI'},
+  {sig:'fn process(socket: *Socket, buf: []u8, port: u16) u64',ask:'Where is buf.len (3rd arg)?',ans:'RDX'},
+  {sig:'fn process(socket: *Socket, buf: []u8, port: u16) u64',ask:'Where is port (4th arg)?',ans:'RCX'},
+  {sig:'fn hash(data: *Pubkey, seed: u64) u64',ask:'Where is the return value?',ans:'RAX'},
+  {sig:'fn verify(sig: *Sig, msg: []u8, key: *Key, flags: u32, ctx: *Ctx) bool',ask:'Where is the 5th arg (ctx)?',ans:'R8'},
+];
+let ch1_s=0,ch1_t=0,ch1_done=false,ch1_cur_ans='';
+function ch1_gen(){
+  ch1_done=false;
+  const q=ch1_questions[Math.floor(Math.random()*ch1_questions.length)];
+  ch1_cur_ans=q.ans;
+  document.getElementById('ch1_sig').textContent=q.sig;
+  document.getElementById('ch1_ask').textContent=q.ask;
+  document.getElementById('ch1_opts').innerHTML=regs.map(r=>`<button onclick="ch1_pick('${r}')" style="background:#1a1f2e;border:1px solid #2a3040;color:#e0e6f0;padding:0.4rem 0.8rem;border-radius:6px;cursor:pointer;font-family:inherit;font-size:0.85rem;">${r}</button>`).join('');
+  document.getElementById('ch1_fb').textContent='';
+}
+function ch1_pick(v){
+  if(ch1_done)return;ch1_done=true;ch1_t++;
+  if(v===ch1_cur_ans){ch1_s++;document.getElementById('ch1_fb').innerHTML='<span style="color:#10b981">Correct! Args: RDI, RSI, RDX, RCX, R8, R9. Return: RAX.</span>';}
+  else{document.getElementById('ch1_fb').innerHTML=`<span style="color:#ef4444">Answer: ${ch1_cur_ans}. Remember: RDI, RSI, RDX, RCX, R8, R9 for args 1-6.</span>`;}
+  document.getElementById('ch1_score').textContent=ch1_s;
+  document.getElementById('ch1_total').textContent=ch1_t;
+}
+ch1_gen();
+</script>
+</body>
+</html>

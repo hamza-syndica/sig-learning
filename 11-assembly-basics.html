@@ -1,0 +1,555 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Module 11: Assembly Basics - Low-Level Fundamentals</title>
+<style>
+* { margin: 0; padding: 0; box-sizing: border-box; }
+body { font-family: 'JetBrains Mono', 'Fira Code', monospace; background: #0a0e17; color: #e0e6f0; min-height: 100vh; padding: 2rem; line-height: 1.7; }
+.container { max-width: 800px; margin: 0 auto; }
+.nav { display: flex; justify-content: space-between; align-items: center; margin-bottom: 2rem; }
+.nav a { color: #00d4ff; text-decoration: none; font-size: 0.9rem; }
+h1 { font-size: 1.8rem; color: #00d4ff; margin-bottom: 0.3rem; }
+h2 { font-size: 1.3rem; color: #7c3aed; margin: 2rem 0 1rem; border-bottom: 1px solid #2a3040; padding-bottom: 0.5rem; }
+h3 { font-size: 1.1rem; color: #e0e6f0; margin: 1.5rem 0 0.8rem; }
+.module-tag { color: #8892a8; font-size: 0.85rem; margin-bottom: 1.5rem; }
+p { margin-bottom: 1rem; color: #c0c8d8; }
+code { background: #1a1f2e; padding: 0.15rem 0.4rem; border-radius: 4px; font-size: 0.9em; color: #00d4ff; }
+pre { background: #0f1320; border: 1px solid #2a3040; border-radius: 8px; padding: 1.2rem; margin: 1rem 0; overflow-x: auto; font-size: 0.85rem; line-height: 1.5; }
+pre code { background: none; padding: 0; color: #e0e6f0; }
+.sig-note { background: #0f1a2e; border-left: 3px solid #00d4ff; padding: 1rem; margin: 1rem 0; border-radius: 0 8px 8px 0; }
+.sig-note strong { color: #00d4ff; }
+.reg-table { width: 100%; border-collapse: collapse; margin: 1rem 0; font-size: 0.8rem; }
+.reg-table th, .reg-table td { border: 1px solid #2a3040; padding: 0.5rem; text-align: left; }
+.reg-table th { background: #1a1f2e; color: #00d4ff; }
+.reg-table td { background: #0f1320; }
+.reg-table .highlight { color: #10b981; }
+.cpu-diagram { background: #0f1320; border: 1px solid #2a3040; border-radius: 8px; padding: 1.5rem; margin: 1rem 0; font-size: 0.8rem; white-space: pre; line-height: 1.4; color: #c0c8d8; }
+.interactive-box { background: #0f1320; border: 1px solid #2a3040; border-radius: 8px; padding: 1.2rem; margin: 1rem 0; }
+.interactive-box label { color: #8892a8; font-size: 0.8rem; display: block; margin-bottom: 0.5rem; }
+.interactive-box select, .interactive-box input { background: #1a1f2e; border: 1px solid #2a3040; color: #e0e6f0; padding: 0.5rem; border-radius: 4px; font-family: inherit; font-size: 0.9rem; margin-right: 0.5rem; }
+.interactive-box button { background: #7c3aed; border: none; color: white; padding: 0.5rem 1rem; border-radius: 4px; cursor: pointer; font-family: inherit; }
+.interactive-box .result { margin-top: 0.8rem; color: #10b981; font-size: 0.85rem; min-height: 2rem; }
+.quiz-section { background: #12172a; border: 1px solid #2a3040; border-radius: 12px; padding: 1.5rem; margin: 2rem 0; }
+.quiz-section h3 { color: #f59e0b; margin-top: 0; }
+.question { margin: 1.5rem 0; }
+.question p { color: #e0e6f0; font-weight: bold; margin-bottom: 0.8rem; }
+.options { display: flex; flex-direction: column; gap: 0.5rem; }
+.option { background: #1a1f2e; border: 1px solid #2a3040; border-radius: 8px; padding: 0.8rem 1rem; cursor: pointer; transition: all 0.2s; }
+.option:hover { border-color: #00d4ff; }
+.option.correct { border-color: #10b981; background: #0f2922; }
+.option.wrong { border-color: #ef4444; background: #2a1a1a; }
+.option.disabled { pointer-events: none; opacity: 0.7; }
+.feedback { margin-top: 0.8rem; padding: 0.8rem; border-radius: 8px; display: none; font-size: 0.9rem; }
+.feedback.show { display: block; }
+.feedback.correct { background: #0f2922; color: #10b981; }
+.feedback.wrong { background: #2a1a1a; color: #ef4444; }
+.complete-btn { background: linear-gradient(135deg, #00d4ff, #7c3aed); border: none; color: white; padding: 1rem 2rem; border-radius: 8px; font-family: inherit; font-size: 1rem; cursor: pointer; margin-top: 2rem; display: none; font-weight: bold; }
+.complete-btn.show { display: inline-block; }
+.xp-badge { display: inline-block; background: #1a2940; color: #f59e0b; padding: 0.2rem 0.6rem; border-radius: 12px; font-size: 0.75rem; margin-left: 0.5rem; }
+</style>
+</head>
+<body>
+<div class="container">
+  <div class="nav">
+    <a href="index.html">< Back to Course</a>
+    <span class="xp-badge">+180 XP</span>
+  </div>
+
+  <h1>Module 11: Assembly - The CPU's Language</h1>
+  <p class="module-tag">x86-64 registers, basic instructions, how Zig becomes machine code</p>
+
+  <h2>1. What is Assembly?</h2>
+  <p>Assembly is the human-readable form of <strong>machine code</strong> - the actual instructions your CPU executes. Every Zig/Rust/C program becomes assembly before it becomes binary.</p>
+
+  <pre><code>// This Zig code:
+fn add(a: u64, b: u64) u64 {
+    return a + b;
+}
+
+// Becomes this x86-64 assembly:
+//   mov  rax, rdi      ; copy first argument to result register
+//   add  rax, rsi      ; add second argument to result
+//   ret                ; return (result is in rax)
+
+// That's it! 3 instructions. The CPU executes billions per second.</code></pre>
+
+  <p>Understanding assembly helps you:</p>
+  <ul style="margin: 1rem 0 1rem 2rem; color: #c0c8d8;">
+    <li>See what the compiler actually generates from your code</li>
+    <li>Understand why atomics, SIMD, and alignment matter</li>
+    <li>Debug performance issues (is the compiler doing what you expect?)</li>
+    <li>Read hardware-specific code in Sig (SHA-NI, AES-NI)</li>
+  </ul>
+
+  <h2>2. CPU Architecture Overview</h2>
+
+  <div class="cpu-diagram">
+<span style="color:#00d4ff;">+--[ CPU Core ]------------------------------------------+</span>
+|                                                          |
+|  <span style="color:#10b981;">Registers</span> (super fast storage, inside the CPU)           |
+|  ┌─────────────────────────────────────────────┐        |
+|  │ RAX RBX RCX RDX RSI RDI RBP RSP (64-bit)   │        |
+|  │ R8  R9  R10 R11 R12 R13 R14 R15 (64-bit)   │        |
+|  │ XMM0-XMM15 (128-bit SIMD)                   │        |
+|  │ YMM0-YMM15 (256-bit SIMD)                   │        |
+|  │ RIP (instruction pointer)  RFLAGS (flags)    │        |
+|  └─────────────────────────────────────────────┘        |
+|                                                          |
+|  <span style="color:#f59e0b;">ALU</span> (Arithmetic Logic Unit) - does math & logic         |
+|  <span style="color:#f59e0b;">FPU</span> (Floating Point Unit) - floating math               |
+|  <span style="color:#f59e0b;">SIMD Unit</span> - parallel operations on vectors              |
+|                                                          |
+<span style="color:#00d4ff;">+----------------------------------------------------------+</span>
+         |  (~1 cycle)
+    <span style="color:#7c3aed;">L1 Cache</span> (32KB, ~4 cycles)
+         |
+    <span style="color:#7c3aed;">L2 Cache</span> (256KB, ~12 cycles)
+         |
+    <span style="color:#7c3aed;">L3 Cache</span> (8MB+, ~40 cycles)
+         |
+    <span style="color:#ef4444;">RAM</span> (GBs, ~100-300 cycles!!)
+  </div>
+
+  <p><strong>Key insight:</strong> Registers are ~100x faster than RAM. The CPU's job is to keep data in registers as much as possible.</p>
+
+  <h2>3. x86-64 General Purpose Registers</h2>
+
+  <table class="reg-table">
+    <tr><th>64-bit</th><th>32-bit</th><th>16-bit</th><th>8-bit</th><th>Purpose</th></tr>
+    <tr><td class="highlight">RAX</td><td>EAX</td><td>AX</td><td>AL</td><td>Return value, accumulator</td></tr>
+    <tr><td class="highlight">RBX</td><td>EBX</td><td>BX</td><td>BL</td><td>Callee-saved (preserved)</td></tr>
+    <tr><td class="highlight">RCX</td><td>ECX</td><td>CX</td><td>CL</td><td>4th argument, counter</td></tr>
+    <tr><td class="highlight">RDX</td><td>EDX</td><td>DX</td><td>DL</td><td>3rd argument, 2nd return</td></tr>
+    <tr><td class="highlight">RSI</td><td>ESI</td><td>SI</td><td>SIL</td><td>2nd argument, source index</td></tr>
+    <tr><td class="highlight">RDI</td><td>EDI</td><td>DI</td><td>DIL</td><td>1st argument, dest index</td></tr>
+    <tr><td class="highlight">RBP</td><td>EBP</td><td>BP</td><td>BPL</td><td>Base pointer (stack frame)</td></tr>
+    <tr><td class="highlight">RSP</td><td>ESP</td><td>SP</td><td>SPL</td><td>Stack pointer (top of stack)</td></tr>
+    <tr><td class="highlight">R8-R15</td><td>R8D-R15D</td><td>R8W-R15W</td><td>R8B-R15B</td><td>Extra registers (5th-6th args)</td></tr>
+  </table>
+
+  <p>The naming is historical: RAX is the 64-bit version, EAX is the lower 32 bits, AX is the lower 16, AL is the lower 8.</p>
+
+  <pre><code>; Register sizing (they overlap!):
+;
+; |63        32|31        16|15    8|7     0|
+; |            |            |  AH   |  AL   |  <- 8-bit halves
+; |            |            |      AX       |  <- 16-bit
+; |            |          EAX               |  <- 32-bit
+; |                   RAX                   |  <- 64-bit
+;
+; Writing to EAX zeros the upper 32 bits of RAX (x86-64 rule)
+; Writing to AX/AL does NOT zero upper bits</code></pre>
+
+  <h2>4. Basic Instructions</h2>
+
+  <h3>Data Movement</h3>
+  <pre><code>; MOV - copy data (most common instruction!)
+mov  rax, 42          ; rax = 42 (immediate value)
+mov  rax, rbx         ; rax = rbx (register to register)
+mov  rax, [rbx]       ; rax = memory at address in rbx (load from RAM)
+mov  [rbx], rax       ; memory at address rbx = rax (store to RAM)
+
+; LEA - Load Effective Address (compute address without loading)
+lea  rax, [rbx + rcx*8 + 16]  ; rax = rbx + rcx*8 + 16 (no memory access!)
+; Used for pointer arithmetic and even general math!</code></pre>
+
+  <h3>Arithmetic</h3>
+  <pre><code>; ADD / SUB
+add  rax, rbx         ; rax = rax + rbx
+sub  rax, 1           ; rax = rax - 1
+
+; MUL / IMUL (multiply)
+imul rax, rbx         ; rax = rax * rbx (signed)
+
+; INC / DEC
+inc  rax              ; rax++ (but doesn't set carry flag)
+dec  rcx              ; rcx--
+
+; SHL / SHR (shift left/right)
+shl  rax, 3           ; rax = rax << 3 (multiply by 8)
+shr  rax, 1           ; rax = rax >> 1 (divide by 2)</code></pre>
+
+  <h3>Logic (Bitwise)</h3>
+  <pre><code>; AND / OR / XOR / NOT - correspond directly to Zig's &, |, ^, ~
+and  rax, 0xFF        ; rax = rax & 0xFF (mask lower byte)
+or   rax, 0x01        ; rax = rax | 1 (set bit 0)
+xor  rax, rax         ; rax = 0 (fastest way to zero a register!)
+not  rax              ; rax = ~rax (flip all bits)
+
+; TEST - AND but don't store result, just set flags
+test rax, rax         ; sets Zero Flag if rax == 0
+
+; BSF / BSR / TZCNT / LZCNT - bit scanning
+tzcnt rax, rbx        ; rax = number of trailing zeros in rbx
+;                       This is what @ctz compiles to!</code></pre>
+
+  <h3>Control Flow</h3>
+  <pre><code>; CMP - compare (subtracts but doesn't store, just sets flags)
+cmp  rax, 42          ; sets flags based on (rax - 42)
+
+; Conditional jumps (based on flags from CMP/TEST):
+je   label            ; jump if equal (Zero Flag set)
+jne  label            ; jump if not equal
+jl   label            ; jump if less (signed)
+jg   label            ; jump if greater (signed)
+jb   label            ; jump if below (unsigned)
+ja   label            ; jump if above (unsigned)
+
+; Unconditional jump
+jmp  label            ; always jump
+
+; CALL / RET - function call/return
+call my_function      ; push return address, jump to function
+ret                   ; pop return address, jump back</code></pre>
+
+  <h2>5. How Zig Code Becomes Assembly</h2>
+
+  <div class="sig-note">
+    <strong>Let's trace real Sig code to assembly:</strong>
+  </div>
+
+  <pre><code>// Zig: checking if a channel slot was written to
+if (slot.state.load(.acquire) & WRITTEN_TO != 0) { ... }
+
+// Becomes approximately:
+;   mov  rax, [rdi + offset]    ; load slot.state from memory
+;   mfence                      ; memory fence (acquire semantics)
+;   test rax, 0x01              ; AND with WRITTEN_TO (0b01), set flags
+;   je   .not_written           ; jump if zero (bit not set)
+;   ... (body of if)            ;
+; .not_written:
+
+// Actually on x86-64, loads already have acquire semantics,
+// so the compiler often just generates:
+;   mov  rax, [rdi + offset]    ; load (x86 loads are acquire by default)
+;   test rax, 0x01              ; check bit
+;   je   .not_written           ; branch</code></pre>
+
+  <pre><code>// Zig: atomic fetchAdd
+_ = counter.fetchAdd(1, .seq_cst);
+
+// Becomes:
+;   lock xadd [rdi], 1         ; LOCK prefix makes it atomic!
+;                               ; "xadd" = exchange-and-add
+;                               ; The LOCK prefix locks the cache line
+
+// Or for fetchOr:
+_ = slot.state.fetchOr(WRITTEN_TO, .release);
+
+// Becomes:
+;   lock or [rdi + offset], 0x01  ; atomic OR with memory</code></pre>
+
+  <h2>6. The LOCK Prefix - Atomics in Hardware</h2>
+  <pre><code>; Normal instruction (NOT atomic - other cores can interfere):
+add  [rdi], 1         ; load from memory, add 1, store back (3 steps!)
+
+; Atomic instruction (LOCK prefix):
+lock add [rdi], 1     ; lock cache line, add, unlock - ONE atomic step
+;    ^^^^
+;    This tells the CPU: "Nobody else can touch this cache line
+;    until I'm done." It locks the memory bus (or cache line).
+
+; Common atomic instructions in Sig's compiled output:
+lock xadd [rdi], rax  ; atomic fetch-and-add (returns old value in rax)
+lock cmpxchg [rdi], rax  ; atomic compare-and-swap (CAS)
+lock or [rdi], 0x01   ; atomic fetch-or
+lock xchg [rdi], rax  ; atomic exchange (always succeeds)
+
+; CMPXCHG (Compare and Exchange) - the CAS instruction:
+; if [rdi] == rax:
+;     [rdi] = rbx     (swap succeeded)
+;     ZF = 1
+; else:
+;     rax = [rdi]     (load current value into rax)
+;     ZF = 0          (swap failed, retry with new value)</code></pre>
+
+  <h2>7. Memory Fences</h2>
+  <pre><code>; x86-64 memory model is "strong" (Total Store Order):
+; - Loads are NOT reordered with other loads
+; - Stores are NOT reordered with other stores
+; - Stores CAN be reordered with later loads (store buffer)
+;
+; So on x86-64:
+; .acquire load  = just a regular MOV (loads already ordered)
+; .release store = just a regular MOV (stores already ordered)
+; .seq_cst       = needs MFENCE or LOCK prefix
+
+mfence          ; full memory fence - drain store buffer
+sfence          ; store fence only
+lfence          ; load fence only
+
+; This is why x86-64 atomics are relatively cheap!
+; Most orderings compile to the SAME instructions as non-atomic.
+; Only .seq_cst adds extra cost (mfence).</code></pre>
+
+  <h2>8. Interactive: Instruction Simulator</h2>
+  <div class="interactive-box">
+    <label>Mini x86 Simulator (RAX and RBX registers, 64-bit)</label>
+    <div style="display: flex; gap: 1rem; margin: 0.5rem 0; flex-wrap: wrap;">
+      <span style="color: #10b981;">RAX = <span id="regA">0</span></span>
+      <span style="color: #f59e0b;">RBX = <span id="regB">0</span></span>
+      <span style="color: #8892a8;">Flags: ZF=<span id="flagZ">0</span></span>
+    </div>
+    <div style="margin: 0.5rem 0;">
+      <select id="instrSel">
+        <option value="mov_imm">mov rax, IMM</option>
+        <option value="mov_reg">mov rax, rbx</option>
+        <option value="add_imm">add rax, IMM</option>
+        <option value="add_reg">add rax, rbx</option>
+        <option value="sub_imm">sub rax, IMM</option>
+        <option value="and_imm">and rax, IMM</option>
+        <option value="or_imm">or rax, IMM</option>
+        <option value="xor_reg">xor rax, rax</option>
+        <option value="shl">shl rax, IMM</option>
+        <option value="shr">shr rax, IMM</option>
+        <option value="not">not rax</option>
+        <option value="mov_b_imm">mov rbx, IMM</option>
+        <option value="tzcnt">tzcnt rax, rbx</option>
+      </select>
+      <input type="number" id="immVal" value="1" style="width: 80px;" placeholder="IMM">
+      <button onclick="execInstr()">Execute</button>
+      <button onclick="resetRegs()">Reset</button>
+    </div>
+    <div class="result" id="instrResult"></div>
+  </div>
+
+  <!-- CHALLENGE SECTION -->
+  <h2>Challenges</h2>
+  <div class="quiz-section" style="border-color: #7c3aed;">
+    <h3 style="color: #7c3aed;">Challenge: What's in RAX?</h3>
+    <p style="color:#c0c8d8;">Trace through the assembly instructions and predict the final value of RAX.</p>
+    <div style="margin:1rem 0;">
+      <pre style="background:#0f1320;border:1px solid #2a3040;border-radius:6px;padding:0.8rem;font-size:0.85rem;line-height:1.6;"><code id="ch2_code"></code></pre>
+    </div>
+    <div style="display:flex;gap:0.5rem;align-items:center;">
+      <label style="color:#8892a8;font-size:0.85rem;">RAX =</label>
+      <input type="number" id="ch2_input" style="background:#1a1f2e;border:1px solid #2a3040;color:#e0e6f0;padding:0.5rem;border-radius:4px;font-family:inherit;width:100px;">
+      <button onclick="ch2_check()" style="background:#7c3aed;border:none;color:white;padding:0.5rem 1rem;border-radius:6px;cursor:pointer;font-family:inherit;">Check</button>
+      <button onclick="ch2_gen()" style="background:#1a2940;border:none;color:#00d4ff;padding:0.5rem 1rem;border-radius:6px;cursor:pointer;font-family:inherit;">Next</button>
+    </div>
+    <div id="ch2_fb" style="margin-top:0.8rem;font-size:0.9rem;min-height:1.5rem;"></div>
+    <div style="color:#8892a8;font-size:0.8rem;margin-top:0.3rem;">Streak: <span id="ch2_streak">0</span> | Best: <span id="ch2_best">0</span></div>
+  </div>
+
+  <!-- QUIZ -->
+  <h2>Quiz Time!</h2>
+  <div class="quiz-section">
+    <h3>Test Your Understanding</h3>
+
+    <div class="question" id="q1">
+      <p>Q1: What does <code>xor rax, rax</code> do and why is it preferred over <code>mov rax, 0</code>?</p>
+      <div class="options">
+        <div class="option" onclick="answer(1, this, 'a')">A) Sets RAX to 0; it's shorter (fewer bytes), faster, and breaks register dependencies</div>
+        <div class="option" onclick="answer(1, this, 'b')">B) Flips all bits in RAX</div>
+        <div class="option" onclick="answer(1, this, 'b')">C) XORs RAX with itself, result is undefined</div>
+        <div class="option" onclick="answer(1, this, 'b')">D) They're identical; it's just style</div>
+      </div>
+      <div class="feedback" id="fb1"></div>
+    </div>
+
+    <div class="question" id="q2">
+      <p>Q2: What does the <code>lock</code> prefix do on an instruction?</p>
+      <div class="options">
+        <div class="option" onclick="answer(2, this, 'b')">A) Prevents the instruction from being interrupted</div>
+        <div class="option" onclick="answer(2, this, 'a')">B) Locks the cache line so no other core can access it during the operation, making it atomic</div>
+        <div class="option" onclick="answer(2, this, 'b')">C) Acquires a mutex before executing</div>
+        <div class="option" onclick="answer(2, this, 'b')">D) Encrypts the data being written</div>
+      </div>
+      <div class="feedback" id="fb2"></div>
+    </div>
+
+    <div class="question" id="q3">
+      <p>Q3: On x86-64, what does an <code>.acquire</code> load typically compile to?</p>
+      <div class="options">
+        <div class="option" onclick="answer(3, this, 'a')">A) Just a regular MOV - x86 loads already have acquire semantics due to the strong memory model</div>
+        <div class="option" onclick="answer(3, this, 'b')">B) MOV + MFENCE always</div>
+        <div class="option" onclick="answer(3, this, 'b')">C) A special locked load instruction</div>
+        <div class="option" onclick="answer(3, this, 'b')">D) LFENCE + MOV</div>
+      </div>
+      <div class="feedback" id="fb3"></div>
+    </div>
+
+    <div class="question" id="q4">
+      <p>Q4: In the System V calling convention (Linux x86-64), which register holds the first function argument?</p>
+      <div class="options">
+        <div class="option" onclick="answer(4, this, 'b')">A) RAX</div>
+        <div class="option" onclick="answer(4, this, 'a')">B) RDI</div>
+        <div class="option" onclick="answer(4, this, 'b')">C) RSI</div>
+        <div class="option" onclick="answer(4, this, 'b')">D) RCX</div>
+      </div>
+      <div class="feedback" id="fb4"></div>
+    </div>
+
+    <div class="question" id="q5">
+      <p>Q5: What x86 instruction does Zig's <code>@ctz(value)</code> compile to?</p>
+      <div class="options">
+        <div class="option" onclick="answer(5, this, 'b')">A) BSR (Bit Scan Reverse)</div>
+        <div class="option" onclick="answer(5, this, 'a')">B) TZCNT or BSF (count/scan trailing zeros from right)</div>
+        <div class="option" onclick="answer(5, this, 'b')">C) POPCNT (population count)</div>
+        <div class="option" onclick="answer(5, this, 'b')">D) A loop of shifts and tests</div>
+      </div>
+      <div class="feedback" id="fb5"></div>
+    </div>
+
+    <div class="question" id="q6">
+      <p>Q6: Why is accessing a register ~100x faster than accessing RAM?</p>
+      <div class="options">
+        <div class="option" onclick="answer(6, this, 'a')">A) Registers are physically inside the CPU core; RAM requires going through caches and the memory bus</div>
+        <div class="option" onclick="answer(6, this, 'b')">B) Registers use faster transistors</div>
+        <div class="option" onclick="answer(6, this, 'b')">C) RAM is encrypted for security</div>
+        <div class="option" onclick="answer(6, this, 'b')">D) The OS adds overhead to RAM access</div>
+      </div>
+      <div class="feedback" id="fb6"></div>
+    </div>
+
+    <div class="question" id="q7">
+      <p>Q7: What does <code>lock cmpxchg [rdi], rbx</code> do?</p>
+      <div class="options">
+        <div class="option" onclick="answer(7, this, 'b')">A) Compares RDI and RBX, exchanges if equal</div>
+        <div class="option" onclick="answer(7, this, 'a')">B) Atomically: if memory[rdi] == rax, set memory[rdi] = rbx; else load memory[rdi] into rax</div>
+        <div class="option" onclick="answer(7, this, 'b')">C) Locks the CPU until RDI equals RBX</div>
+        <div class="option" onclick="answer(7, this, 'b')">D) Exchanges the values in RDI and RBX</div>
+      </div>
+      <div class="feedback" id="fb7"></div>
+    </div>
+  </div>
+
+  <button class="complete-btn" id="completeBtn" onclick="completeModule()">Complete Module & Earn 180 XP</button>
+</div>
+
+<script>
+// Simulator
+let regA = 0n;
+let regB = 0n;
+let flagZ = 0;
+
+function updateDisplay() {
+  document.getElementById('regA').textContent = '0x' + regA.toString(16).toUpperCase().padStart(16, '0') + ' (' + regA + ')';
+  document.getElementById('regB').textContent = '0x' + regB.toString(16).toUpperCase().padStart(16, '0') + ' (' + regB + ')';
+  document.getElementById('flagZ').textContent = flagZ;
+}
+
+function mask64(v) { return BigInt.asUintN(64, v); }
+
+function ctz64(v) {
+  if (v === 0n) return 64;
+  let count = 0;
+  while ((v & 1n) === 0n) { v >>= 1n; count++; }
+  return count;
+}
+
+function execInstr() {
+  const instr = document.getElementById('instrSel').value;
+  const imm = BigInt(document.getElementById('immVal').value || '0');
+  let desc = '';
+
+  switch(instr) {
+    case 'mov_imm': regA = mask64(imm); desc = `mov rax, ${imm} -> rax = ${regA}`; break;
+    case 'mov_reg': regA = regB; desc = `mov rax, rbx -> rax = ${regA}`; break;
+    case 'add_imm': regA = mask64(regA + imm); desc = `add rax, ${imm} -> rax = ${regA}`; break;
+    case 'add_reg': regA = mask64(regA + regB); desc = `add rax, rbx -> rax = ${regA}`; break;
+    case 'sub_imm': regA = mask64(regA - imm); desc = `sub rax, ${imm} -> rax = ${regA}`; break;
+    case 'and_imm': regA = mask64(regA & imm); desc = `and rax, ${imm} -> rax = ${regA}`; break;
+    case 'or_imm': regA = mask64(regA | imm); desc = `or rax, ${imm} -> rax = ${regA}`; break;
+    case 'xor_reg': regA = 0n; desc = `xor rax, rax -> rax = 0 (zero idiom!)`; break;
+    case 'shl': regA = mask64(regA << imm); desc = `shl rax, ${imm} -> rax = ${regA}`; break;
+    case 'shr': regA = mask64(regA >> imm); desc = `shr rax, ${imm} -> rax = ${regA}`; break;
+    case 'not': regA = mask64(~regA); desc = `not rax -> rax = ${regA}`; break;
+    case 'mov_b_imm': regB = mask64(imm); desc = `mov rbx, ${imm} -> rbx = ${regB}`; break;
+    case 'tzcnt': { const c = ctz64(regB); regA = BigInt(c); desc = `tzcnt rax, rbx -> rax = ${c} (trailing zeros in rbx)`; break; }
+  }
+  flagZ = (regA === 0n) ? 1 : 0;
+  updateDisplay();
+  document.getElementById('instrResult').textContent = desc;
+}
+
+function resetRegs() {
+  regA = 0n; regB = 0n; flagZ = 0;
+  updateDisplay();
+  document.getElementById('instrResult').textContent = 'Registers reset.';
+}
+
+updateDisplay();
+
+// Quiz
+const TOTAL_QUESTIONS = 7;
+const MODULE_ID = '11';
+const MODULE_XP = 180;
+let answered = {};
+let correctCount = 0;
+
+const EXPLANATIONS = {
+  1: 'XOR of any value with itself is always 0. "xor rax, rax" encodes in fewer bytes (2-3 vs 7 for mov rax,0), tells the CPU the result is independent of the old value (breaking dependency chains), and is recognized as a zeroing idiom by the CPU.',
+  2: 'The LOCK prefix ensures exclusive access to the cache line during the instruction. On multi-core CPUs, it uses the cache coherence protocol (MESI) to acquire exclusive ownership, preventing other cores from reading or writing that memory until the instruction completes.',
+  3: 'x86-64 has Total Store Order (TSO): loads are never reordered with other loads. So .acquire semantics (no reordering of later operations before this load) are already guaranteed by hardware. The compiler just emits a plain MOV.',
+  4: 'System V AMD64 ABI (used on Linux): arguments go in RDI, RSI, RDX, RCX, R8, R9 (in that order). Return value goes in RAX. Windows uses a different convention (RCX, RDX, R8, R9).',
+  5: '@ctz (Count Trailing Zeros) compiles to TZCNT on CPUs that support BMI1, or BSF (Bit Scan Forward) on older CPUs. Both find the position of the least significant set bit, which equals the count of trailing zeros.',
+  6: 'Registers are flip-flops physically located on the CPU die, accessed in a single clock cycle. RAM is separate DRAM chips accessed through the memory controller, multiple cache levels, and the memory bus - each adding latency.',
+  7: 'CMPXCHG compares memory[rdi] with RAX. If equal, it writes RBX to memory[rdi] (success). If not equal, it loads the current memory value into RAX (failure, so you know the new value to retry with). The LOCK prefix makes this entire check+swap atomic.',
+};
+
+function answer(qNum, el, correctness) {
+  if (answered[qNum]) return;
+  answered[qNum] = true;
+  const options = el.parentElement.querySelectorAll('.option');
+  options.forEach(o => o.classList.add('disabled'));
+  const fb = document.getElementById('fb' + qNum);
+  if (correctness === 'a') {
+    el.classList.add('correct');
+    fb.className = 'feedback show correct';
+    fb.textContent = 'Correct! ' + EXPLANATIONS[qNum];
+    correctCount++;
+  } else {
+    el.classList.add('wrong');
+    fb.className = 'feedback show wrong';
+    fb.textContent = 'Not quite. ' + EXPLANATIONS[qNum];
+    options.forEach(o => { if (o.onclick.toString().includes("'a'")) o.classList.add('correct'); });
+  }
+  if (Object.keys(answered).length === TOTAL_QUESTIONS) {
+    document.getElementById('completeBtn').classList.add('show');
+  }
+}
+
+function completeModule() {
+  const progress = JSON.parse(localStorage.getItem('sig_course_progress') || '{}');
+  progress[MODULE_ID] = { completed: true, xp: Math.round(MODULE_XP * (correctCount / TOTAL_QUESTIONS)), questionsAnswered: TOTAL_QUESTIONS, correctAnswers: correctCount, timestamp: Date.now() };
+  localStorage.setItem('sig_course_progress', JSON.stringify(progress));
+  window.location.href = 'index.html';
+}
+// Challenge: Trace assembly
+let ch2_ans=0,ch2_streak=0,ch2_best=0;
+const ch2_programs=[
+  {code:'mov rax, 10\nadd rax, 5',ans:15},
+  {code:'mov rax, 8\nshl rax, 2',ans:32},
+  {code:'mov rax, 255\nand rax, 0x0F',ans:15},
+  {code:'mov rax, 100\nsub rax, 37',ans:63},
+  {code:'xor rax, rax\nadd rax, 42',ans:42},
+  {code:'mov rax, 7\nmov rbx, 3\nadd rax, rbx',ans:10},
+  {code:'mov rax, 64\nshr rax, 3',ans:8},
+  {code:'mov rax, 0xF0\nor  rax, 0x0F',ans:255},
+  {code:'mov rax, 0xFF\nxor rax, 0xFF',ans:0},
+  {code:'mov rax, 1\nshl rax, 5\nsub rax, 1',ans:31},
+  {code:'mov rax, 50\nmov rbx, 25\nsub rax, rbx\nadd rax, 10',ans:35},
+  {code:'mov rax, 0b1100\nand rax, 0b1010',ans:8},
+];
+function ch2_gen(){
+  const p=ch2_programs[Math.floor(Math.random()*ch2_programs.length)];
+  ch2_ans=p.ans;
+  document.getElementById('ch2_code').textContent=p.code;
+  document.getElementById('ch2_input').value='';
+  document.getElementById('ch2_fb').textContent='';
+}
+function ch2_check(){
+  const v=parseInt(document.getElementById('ch2_input').value);
+  if(v===ch2_ans){ch2_streak++;if(ch2_streak>ch2_best)ch2_best=ch2_streak;document.getElementById('ch2_fb').innerHTML='<span style="color:#10b981">Correct! You can trace assembly.</span>';}
+  else{ch2_streak=0;document.getElementById('ch2_fb').innerHTML=`<span style="color:#ef4444">RAX = ${ch2_ans}. Trace each instruction step by step.</span>`;}
+  document.getElementById('ch2_streak').textContent=ch2_streak;
+  document.getElementById('ch2_best').textContent=ch2_best;
+}
+ch2_gen();
+document.getElementById('ch2_input').addEventListener('keydown',e=>{if(e.key==='Enter')ch2_check();});
+</script>
+</body>
+</html>

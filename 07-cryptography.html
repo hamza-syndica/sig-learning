@@ -1,0 +1,361 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Module 07: Cryptography Primitives - Low-Level Fundamentals</title>
+<style>
+* { margin: 0; padding: 0; box-sizing: border-box; }
+body { font-family: 'JetBrains Mono', 'Fira Code', monospace; background: #0a0e17; color: #e0e6f0; min-height: 100vh; padding: 2rem; line-height: 1.7; }
+.container { max-width: 800px; margin: 0 auto; }
+.nav { display: flex; justify-content: space-between; align-items: center; margin-bottom: 2rem; }
+.nav a { color: #00d4ff; text-decoration: none; font-size: 0.9rem; }
+h1 { font-size: 1.8rem; color: #00d4ff; margin-bottom: 0.3rem; }
+h2 { font-size: 1.3rem; color: #7c3aed; margin: 2rem 0 1rem; border-bottom: 1px solid #2a3040; padding-bottom: 0.5rem; }
+h3 { font-size: 1.1rem; color: #e0e6f0; margin: 1.5rem 0 0.8rem; }
+.module-tag { color: #8892a8; font-size: 0.85rem; margin-bottom: 1.5rem; }
+p { margin-bottom: 1rem; color: #c0c8d8; }
+code { background: #1a1f2e; padding: 0.15rem 0.4rem; border-radius: 4px; font-size: 0.9em; color: #00d4ff; }
+pre { background: #0f1320; border: 1px solid #2a3040; border-radius: 8px; padding: 1.2rem; margin: 1rem 0; overflow-x: auto; font-size: 0.85rem; line-height: 1.5; }
+pre code { background: none; padding: 0; color: #e0e6f0; }
+.sig-note { background: #0f1a2e; border-left: 3px solid #00d4ff; padding: 1rem; margin: 1rem 0; border-radius: 0 8px 8px 0; }
+.sig-note strong { color: #00d4ff; }
+.crypto-flow { background: #0f1320; border: 1px solid #2a3040; border-radius: 8px; padding: 1.2rem; margin: 1rem 0; text-align: center; font-size: 0.85rem; }
+.crypto-flow .step { color: #10b981; }
+.crypto-flow .arrow { color: #7c3aed; }
+.quiz-section { background: #12172a; border: 1px solid #2a3040; border-radius: 12px; padding: 1.5rem; margin: 2rem 0; }
+.quiz-section h3 { color: #f59e0b; margin-top: 0; }
+.question { margin: 1.5rem 0; }
+.question p { color: #e0e6f0; font-weight: bold; margin-bottom: 0.8rem; }
+.options { display: flex; flex-direction: column; gap: 0.5rem; }
+.option { background: #1a1f2e; border: 1px solid #2a3040; border-radius: 8px; padding: 0.8rem 1rem; cursor: pointer; transition: all 0.2s; }
+.option:hover { border-color: #00d4ff; }
+.option.correct { border-color: #10b981; background: #0f2922; }
+.option.wrong { border-color: #ef4444; background: #2a1a1a; }
+.option.disabled { pointer-events: none; opacity: 0.7; }
+.feedback { margin-top: 0.8rem; padding: 0.8rem; border-radius: 8px; display: none; font-size: 0.9rem; }
+.feedback.show { display: block; }
+.feedback.correct { background: #0f2922; color: #10b981; }
+.feedback.wrong { background: #2a1a1a; color: #ef4444; }
+.complete-btn { background: linear-gradient(135deg, #00d4ff, #7c3aed); border: none; color: white; padding: 1rem 2rem; border-radius: 8px; font-family: inherit; font-size: 1rem; cursor: pointer; margin-top: 2rem; display: none; font-weight: bold; }
+.complete-btn.show { display: inline-block; }
+.xp-badge { display: inline-block; background: #1a2940; color: #f59e0b; padding: 0.2rem 0.6rem; border-radius: 12px; font-size: 0.75rem; margin-left: 0.5rem; }
+</style>
+</head>
+<body>
+<div class="container">
+  <div class="nav">
+    <a href="index.html">< Back to Course</a>
+    <span class="xp-badge">+160 XP</span>
+  </div>
+
+  <h1>Module 07: Cryptography Primitives</h1>
+  <p class="module-tag">Ed25519 signatures, SHA-256 hashing, Proof of History, key pairs</p>
+
+  <h2>1. Cryptography in Solana/Sig</h2>
+  <p>Solana uses cryptography for three core purposes:</p>
+  <ul style="margin: 1rem 0 1rem 2rem; color: #c0c8d8;">
+    <li><strong>Identity:</strong> Ed25519 key pairs identify validators and wallets</li>
+    <li><strong>Integrity:</strong> SHA-256 hashes verify data hasn't been tampered with</li>
+    <li><strong>Time:</strong> Proof of History uses repeated SHA-256 as a verifiable clock</li>
+  </ul>
+
+  <h2>2. SHA-256: The Universal Hash</h2>
+  <p>SHA-256 produces a 256-bit (32-byte) hash from any input. It's a <em>cryptographic</em> hash - much stronger than FNV or AHash:</p>
+  <pre><code>// Properties of SHA-256:
+// 1. One-way: can't reverse the hash to find input
+// 2. Collision-resistant: practically impossible to find two inputs with same hash
+// 3. Fixed output: always 32 bytes regardless of input size
+// 4. Deterministic: same input = same output, always
+
+// In Zig (Sig):
+const Sha256 = std.crypto.hash.sha2.Sha256;
+
+// Hash some data:
+var hasher = Sha256.init(.{});
+hasher.update("hello world");
+const hash: [32]u8 = hasher.finalResult();
+
+// Sig's Hash type wraps this:
+const Hash = extern struct {
+    data: [32]u8,  // always 32 bytes
+};</code></pre>
+
+  <h2>3. Proof of History (PoH) - SHA-256 as a Clock</h2>
+  <p>Solana's key innovation: use repeated SHA-256 hashing as a verifiable passage of time.</p>
+
+  <div class="crypto-flow">
+    <span class="step">hash_0</span> <span class="arrow">--SHA256--></span>
+    <span class="step">hash_1</span> <span class="arrow">--SHA256--></span>
+    <span class="step">hash_2</span> <span class="arrow">--SHA256--></span>
+    <span class="step">hash_3</span> <span class="arrow">...</span>
+    <br><br>
+    Each step takes ~400ns. 400,000 hashes = ~160ms (one "tick").
+    <br>
+    You can VERIFY the chain is correct, but can't skip ahead.
+  </div>
+
+  <pre><code>// From Sig's PoH implementation (src/core/poh.zig):
+// The core PoH loop - just hashing the previous hash:
+pub fn hash(self: *Poh) void {
+    // SHA-256(previous_hash) -> new_hash
+    self.latest_hash = sha256(self.latest_hash);
+    self.num_hashes += 1;
+    self.remaining_hashes -= 1;
+}
+
+// "Recording" a transaction mixes it into the chain:
+pub fn tryRecord(self: *Poh, mixin: Hash) ?PohEntry {
+    if (self.remaining_hashes == 1) return null;  // save last hash for tick
+
+    // Mix transaction hash into the PoH chain:
+    // SHA-256(previous_hash || transaction_hash)
+    var hasher = Sha256.init(.{});
+    hasher.update(&self.latest_hash);
+    hasher.update(&mixin);
+    self.latest_hash = hasher.finalResult();
+    self.num_hashes += 1;
+
+    return PohEntry{ .num_hashes = self.num_hashes, .hash = self.latest_hash };
+}
+
+// Why this works as a clock:
+// - Each hash depends on the previous (sequential, can't parallelize)
+// - Verification: anyone can re-hash and check the chain
+// - Timestamps: "this transaction happened between hash N and hash M"</code></pre>
+
+  <h2>4. Ed25519: Digital Signatures</h2>
+  <p>Ed25519 is an elliptic curve signature scheme. It provides:</p>
+  <ul style="margin: 1rem 0 1rem 2rem; color: #c0c8d8;">
+    <li><strong>Key pair:</strong> 32-byte private key + 32-byte public key</li>
+    <li><strong>Signatures:</strong> 64-byte proof that the private key owner signed a message</li>
+    <li><strong>Verification:</strong> Anyone with the public key can verify the signature</li>
+  </ul>
+
+  <pre><code>// In Solana/Sig:
+const Ed25519 = std.crypto.sign.Ed25519;
+
+// Key pair = identity (validator or wallet)
+const key_pair = Ed25519.KeyPair.generate();
+const public_key: [32]u8 = key_pair.public_key.bytes;  // = Pubkey!
+
+// Signing a message (only private key holder can do this)
+const signature = key_pair.sign(message);  // 64 bytes
+
+// Verification (anyone can do this with just the public key)
+const valid = Ed25519.verify(signature, message, public_key);
+
+// In Sig's Signature type:
+const Signature = extern struct {
+    data: [64]u8,  // Ed25519 signature is always 64 bytes
+};</code></pre>
+
+  <h3>Where Ed25519 is used in Sig:</h3>
+  <pre><code>// 1. Transaction signing: every transaction has 1+ signatures
+// 2. Gossip message signing: all gossip messages are signed
+// 3. Validator identity: each validator has a unique key pair
+// 4. Shred signing: leaders sign the shreds they produce
+// 5. Ping/Pong protocol: prove liveness with signed tokens
+
+// Gossip signature verification (PARALLEL using thread pool):
+fn verifyPackets(packets: []Packet, thread_pool: *ThreadPool) void {
+    // Verify many signatures in parallel across CPU cores
+    thread_pool.doWork(packets, verifyOnePacket);
+}</code></pre>
+
+  <h2>5. SHA-256 Hardware Acceleration (SHA-NI)</h2>
+  <p>Modern CPUs have dedicated SHA-256 instructions (SHA-NI). Sig enforces their availability:</p>
+  <pre><code>// Sig requires SHA-NI at compile time for performance:
+comptime {
+    if (!std.Target.x86.featureSetHas(cpu.features, .sha)) {
+        @compileError("SHA-NI required! Use -Dallow-no-sha to override");
+    }
+}
+
+// Hardware SHA-256 is ~3-5x faster than software implementation
+// Critical for PoH which does millions of hashes per second</code></pre>
+
+  <h2>6. The Cryptographic Stack in Sig</h2>
+  <pre><code>// Summary of crypto primitives and their roles:
+//
+// Ed25519 (Signatures):
+//   - Validator identity (32-byte public key = Pubkey)
+//   - Transaction authorization
+//   - Gossip message authentication
+//
+// SHA-256 (Hashing):
+//   - Proof of History chain
+//   - Merkle trees (account state root)
+//   - Transaction IDs (hash of transaction)
+//   - Block hashes
+//
+// AES-NI (Fast hashing, NOT encryption):
+//   - Hash map key hashing (gxhash for Pubkeys)
+//   - Performance-critical internal hashing
+//
+// ChaCha20 (Deterministic RNG):
+//   - Leader schedule generation
+//   - Same seed = same random sequence across all validators</code></pre>
+
+  <!-- CHALLENGE SECTION -->
+  <h2>Challenges</h2>
+  <div class="quiz-section" style="border-color: #7c3aed;">
+    <h3 style="color: #7c3aed;">Challenge: PoH Chain Verification</h3>
+    <p style="color:#c0c8d8;">Given a PoH chain, verify if the next hash is correct. In real PoH: next_hash = SHA256(prev_hash). Here we use a simplified hash for learning.</p>
+    <div style="margin:1rem 0;font-size:0.85rem;">
+      <div style="color:#8892a8;">Hash N-1: <span style="color:#10b981;font-family:monospace;" id="ch1_prev"></span></div>
+      <div style="color:#8892a8;margin-top:0.3rem;">Claimed Hash N: <span style="color:#f59e0b;font-family:monospace;" id="ch1_claimed"></span></div>
+      <div style="color:#8892a8;margin-top:0.3rem;font-size:0.8rem;">(Simple hash rule: sum all bytes mod 256, then XOR with 0x5A, repeat for each byte position)</div>
+    </div>
+    <div style="display:flex;gap:0.5rem;">
+      <button onclick="ch1_pick(true)" style="background:#0f2922;border:1px solid #10b981;color:#10b981;padding:0.5rem 1.2rem;border-radius:6px;cursor:pointer;font-family:inherit;">Valid Chain</button>
+      <button onclick="ch1_pick(false)" style="background:#2a1a1a;border:1px solid #ef4444;color:#ef4444;padding:0.5rem 1.2rem;border-radius:6px;cursor:pointer;font-family:inherit;">Invalid Chain</button>
+      <button onclick="ch1_gen()" style="background:#1a2940;border:none;color:#00d4ff;padding:0.5rem 1rem;border-radius:6px;cursor:pointer;font-family:inherit;">Next</button>
+    </div>
+    <div id="ch1_fb" style="margin-top:0.8rem;font-size:0.9rem;min-height:1.5rem;"></div>
+    <div style="color:#8892a8;font-size:0.8rem;margin-top:0.3rem;">Streak: <span id="ch1_streak">0</span> | Best: <span id="ch1_best">0</span></div>
+  </div>
+
+  <!-- QUIZ -->
+  <h2>Quiz Time!</h2>
+  <div class="quiz-section">
+    <h3>Test Your Understanding</h3>
+
+    <div class="question" id="q1">
+      <p>Q1: How does Proof of History work as a clock?</p>
+      <div class="options">
+        <div class="option" onclick="answer(1, this, 'a')">A) Repeated SHA-256 hashing is sequential (can't skip steps), so the number of hashes proves time has passed</div>
+        <div class="option" onclick="answer(1, this, 'b')">B) It uses system timestamps embedded in hashes</div>
+        <div class="option" onclick="answer(1, this, 'b')">C) It counts CPU cycles between operations</div>
+        <div class="option" onclick="answer(1, this, 'b')">D) It relies on network latency measurements</div>
+      </div>
+      <div class="feedback" id="fb1"></div>
+    </div>
+
+    <div class="question" id="q2">
+      <p>Q2: What is a Solana Pubkey at the byte level?</p>
+      <div class="options">
+        <div class="option" onclick="answer(2, this, 'b')">A) A 64-byte RSA public key</div>
+        <div class="option" onclick="answer(2, this, 'a')">B) A 32-byte Ed25519 public key stored as extern struct { data: [32]u8 }</div>
+        <div class="option" onclick="answer(2, this, 'b')">C) A variable-length encoded key</div>
+        <div class="option" onclick="answer(2, this, 'b')">D) A 20-byte hash like Ethereum addresses</div>
+      </div>
+      <div class="feedback" id="fb2"></div>
+    </div>
+
+    <div class="question" id="q3">
+      <p>Q3: Why can't you parallelize Proof of History computation?</p>
+      <div class="options">
+        <div class="option" onclick="answer(3, this, 'b')">A) The CPU doesn't support parallel SHA-256</div>
+        <div class="option" onclick="answer(3, this, 'a')">B) Each hash depends on the previous hash as input - it's inherently sequential</div>
+        <div class="option" onclick="answer(3, this, 'b')">C) Solana's code is single-threaded</div>
+        <div class="option" onclick="answer(3, this, 'b')">D) Memory bandwidth is the bottleneck</div>
+      </div>
+      <div class="feedback" id="fb3"></div>
+    </div>
+
+    <div class="question" id="q4">
+      <p>Q4: What's the difference between SHA-256 and gxhash (AES-NI) in Sig?</p>
+      <div class="options">
+        <div class="option" onclick="answer(4, this, 'a')">A) SHA-256 is cryptographically secure (PoH, merkle trees); gxhash is fast but non-cryptographic (hash map keys)</div>
+        <div class="option" onclick="answer(4, this, 'b')">B) They're the same algorithm with different names</div>
+        <div class="option" onclick="answer(4, this, 'b')">C) gxhash is more secure but slower</div>
+        <div class="option" onclick="answer(4, this, 'b')">D) SHA-256 is for large data, gxhash is for small data</div>
+      </div>
+      <div class="feedback" id="fb4"></div>
+    </div>
+
+    <div class="question" id="q5">
+      <p>Q5: How does a transaction prove it was authorized by the wallet owner?</p>
+      <div class="options">
+        <div class="option" onclick="answer(5, this, 'b')">A) By including the private key in the transaction</div>
+        <div class="option" onclick="answer(5, this, 'a')">B) By including an Ed25519 signature that can be verified with the public key (Pubkey)</div>
+        <div class="option" onclick="answer(5, this, 'b')">C) By encrypting the transaction with SHA-256</div>
+        <div class="option" onclick="answer(5, this, 'b')">D) By including a password hash</div>
+      </div>
+      <div class="feedback" id="fb5"></div>
+    </div>
+
+    <div class="question" id="q6">
+      <p>Q6: Why does Sig require SHA-NI hardware support at compile time?</p>
+      <div class="options">
+        <div class="option" onclick="answer(6, this, 'a')">A) PoH requires millions of SHA-256 hashes/second; hardware acceleration is 3-5x faster than software</div>
+        <div class="option" onclick="answer(6, this, 'b')">B) Software SHA-256 produces different results</div>
+        <div class="option" onclick="answer(6, this, 'b')">C) Zig doesn't have a software SHA-256 implementation</div>
+        <div class="option" onclick="answer(6, this, 'b')">D) For security - hardware prevents timing attacks</div>
+      </div>
+      <div class="feedback" id="fb6"></div>
+    </div>
+  </div>
+
+  <button class="complete-btn" id="completeBtn" onclick="completeModule()">Complete Module & Earn 160 XP</button>
+</div>
+
+<script>
+const TOTAL_QUESTIONS = 6;
+const MODULE_ID = '07';
+const MODULE_XP = 160;
+let answered = {};
+let correctCount = 0;
+
+const EXPLANATIONS = {
+  1: 'PoH is a sequential chain: hash(hash(hash(...))). You cannot compute hash N without first computing hash N-1. The number of hashes proves that a certain amount of wall-clock time has passed, since each hash takes a fixed amount of CPU time.',
+  2: 'A Solana Pubkey is the raw 32-byte Ed25519 public key, stored as an extern struct wrapping [32]u8. This matches the Rust/C layout exactly for network compatibility.',
+  3: 'SHA-256(hash_N) requires hash_N as input, which requires hash_N-1, and so on. This creates a chain of data dependencies that cannot be parallelized. This is by design - it proves sequential time passage.',
+  4: 'SHA-256 provides cryptographic guarantees (collision resistance, pre-image resistance) needed for consensus. gxhash uses AES instructions for speed but is not cryptographically secure - fine for hash tables where security isn\'t needed.',
+  5: 'The wallet owner signs the transaction with their Ed25519 private key, producing a 64-byte signature. Anyone can verify this signature using only the public key (Pubkey), proving the private key holder authorized it without revealing the private key.',
+  6: 'The PoH leader must compute SHA-256 as fast as physically possible to keep up with the network tick rate. Hardware SHA-NI instructions are 3-5x faster than software, making them essential for validator performance.',
+};
+
+function answer(qNum, el, correctness) {
+  if (answered[qNum]) return;
+  answered[qNum] = true;
+  const options = el.parentElement.querySelectorAll('.option');
+  options.forEach(o => o.classList.add('disabled'));
+  const fb = document.getElementById('fb' + qNum);
+  if (correctness === 'a') {
+    el.classList.add('correct');
+    fb.className = 'feedback show correct';
+    fb.textContent = 'Correct! ' + EXPLANATIONS[qNum];
+    correctCount++;
+  } else {
+    el.classList.add('wrong');
+    fb.className = 'feedback show wrong';
+    fb.textContent = 'Not quite. ' + EXPLANATIONS[qNum];
+    options.forEach(o => { if (o.onclick.toString().includes("'a'")) o.classList.add('correct'); });
+  }
+  if (Object.keys(answered).length === TOTAL_QUESTIONS) {
+    document.getElementById('completeBtn').classList.add('show');
+  }
+}
+
+function completeModule() {
+  const progress = JSON.parse(localStorage.getItem('sig_course_progress') || '{}');
+  progress[MODULE_ID] = { completed: true, xp: Math.round(MODULE_XP * (correctCount / TOTAL_QUESTIONS)), questionsAnswered: TOTAL_QUESTIONS, correctAnswers: correctCount, timestamp: Date.now() };
+  localStorage.setItem('sig_course_progress', JSON.stringify(progress));
+  window.location.href = 'index.html';
+}
+
+// Challenge: PoH verification
+let ch1_valid=true,ch1_streak=0,ch1_best=0;
+function simpleHash(bytes){const sum=bytes.reduce((a,b)=>a+b,0);return bytes.map((_,i)=>(sum+i*37)&0xFF^0x5A);}
+function ch1_gen(){
+  const prev=Array.from({length:4},()=>Math.floor(Math.random()*256));
+  const correct=simpleHash(prev);
+  ch1_valid=Math.random()<0.5;
+  const claimed=ch1_valid?[...correct]:correct.map((v,i)=>i===Math.floor(Math.random()*4)?(v+Math.floor(Math.random()*255)+1)&0xFF:v);
+  document.getElementById('ch1_prev').textContent=prev.map(v=>'0x'+v.toString(16).toUpperCase().padStart(2,'0')).join(' ');
+  document.getElementById('ch1_claimed').textContent=claimed.map(v=>'0x'+v.toString(16).toUpperCase().padStart(2,'0')).join(' ');
+  document.getElementById('ch1_fb').textContent='';
+}
+function ch1_pick(v){
+  if(v===ch1_valid){ch1_streak++;if(ch1_streak>ch1_best)ch1_best=ch1_streak;document.getElementById('ch1_fb').innerHTML='<span style="color:#10b981">Correct! You verified the PoH chain.</span>';}
+  else{ch1_streak=0;document.getElementById('ch1_fb').innerHTML=`<span style="color:#ef4444">Wrong. The chain was ${ch1_valid?'valid':'invalid'}. Apply the hash rule to check.</span>`;}
+  document.getElementById('ch1_streak').textContent=ch1_streak;
+  document.getElementById('ch1_best').textContent=ch1_best;
+  setTimeout(ch1_gen,1000);
+}
+ch1_gen();
+</script>
+</body>
+</html>

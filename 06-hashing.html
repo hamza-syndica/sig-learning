@@ -1,0 +1,419 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Module 06: Hash Functions & Bloom Filters - Low-Level Fundamentals</title>
+<style>
+* { margin: 0; padding: 0; box-sizing: border-box; }
+body { font-family: 'JetBrains Mono', 'Fira Code', monospace; background: #0a0e17; color: #e0e6f0; min-height: 100vh; padding: 2rem; line-height: 1.7; }
+.container { max-width: 800px; margin: 0 auto; }
+.nav { display: flex; justify-content: space-between; align-items: center; margin-bottom: 2rem; }
+.nav a { color: #00d4ff; text-decoration: none; font-size: 0.9rem; }
+h1 { font-size: 1.8rem; color: #00d4ff; margin-bottom: 0.3rem; }
+h2 { font-size: 1.3rem; color: #7c3aed; margin: 2rem 0 1rem; border-bottom: 1px solid #2a3040; padding-bottom: 0.5rem; }
+h3 { font-size: 1.1rem; color: #e0e6f0; margin: 1.5rem 0 0.8rem; }
+.module-tag { color: #8892a8; font-size: 0.85rem; margin-bottom: 1.5rem; }
+p { margin-bottom: 1rem; color: #c0c8d8; }
+code { background: #1a1f2e; padding: 0.15rem 0.4rem; border-radius: 4px; font-size: 0.9em; color: #00d4ff; }
+pre { background: #0f1320; border: 1px solid #2a3040; border-radius: 8px; padding: 1.2rem; margin: 1rem 0; overflow-x: auto; font-size: 0.85rem; line-height: 1.5; }
+pre code { background: none; padding: 0; color: #e0e6f0; }
+.sig-note { background: #0f1a2e; border-left: 3px solid #00d4ff; padding: 1rem; margin: 1rem 0; border-radius: 0 8px 8px 0; }
+.sig-note strong { color: #00d4ff; }
+.bloom-demo { background: #0f1320; border: 1px solid #2a3040; border-radius: 8px; padding: 1.5rem; margin: 1rem 0; }
+.bloom-demo .bits { display: flex; gap: 2px; flex-wrap: wrap; margin: 0.5rem 0; }
+.bloom-demo .bit { width: 20px; height: 20px; background: #1a1f2e; border: 1px solid #2a3040; display: flex; align-items: center; justify-content: center; font-size: 0.6rem; border-radius: 3px; }
+.bloom-demo .bit.set { background: #10b981; color: #0a0e17; border-color: #10b981; }
+.bloom-demo input { background: #1a1f2e; border: 1px solid #2a3040; color: #e0e6f0; padding: 0.5rem; border-radius: 4px; font-family: inherit; margin-right: 0.5rem; }
+.bloom-demo button { background: #7c3aed; border: none; color: white; padding: 0.5rem 1rem; border-radius: 4px; cursor: pointer; font-family: inherit; margin-right: 0.5rem; }
+.bloom-demo .result { margin-top: 0.5rem; font-size: 0.85rem; color: #8892a8; }
+.quiz-section { background: #12172a; border: 1px solid #2a3040; border-radius: 12px; padding: 1.5rem; margin: 2rem 0; }
+.quiz-section h3 { color: #f59e0b; margin-top: 0; }
+.question { margin: 1.5rem 0; }
+.question p { color: #e0e6f0; font-weight: bold; margin-bottom: 0.8rem; }
+.options { display: flex; flex-direction: column; gap: 0.5rem; }
+.option { background: #1a1f2e; border: 1px solid #2a3040; border-radius: 8px; padding: 0.8rem 1rem; cursor: pointer; transition: all 0.2s; }
+.option:hover { border-color: #00d4ff; }
+.option.correct { border-color: #10b981; background: #0f2922; }
+.option.wrong { border-color: #ef4444; background: #2a1a1a; }
+.option.disabled { pointer-events: none; opacity: 0.7; }
+.feedback { margin-top: 0.8rem; padding: 0.8rem; border-radius: 8px; display: none; font-size: 0.9rem; }
+.feedback.show { display: block; }
+.feedback.correct { background: #0f2922; color: #10b981; }
+.feedback.wrong { background: #2a1a1a; color: #ef4444; }
+.complete-btn { background: linear-gradient(135deg, #00d4ff, #7c3aed); border: none; color: white; padding: 1rem 2rem; border-radius: 8px; font-family: inherit; font-size: 1rem; cursor: pointer; margin-top: 2rem; display: none; font-weight: bold; }
+.complete-btn.show { display: inline-block; }
+.xp-badge { display: inline-block; background: #1a2940; color: #f59e0b; padding: 0.2rem 0.6rem; border-radius: 12px; font-size: 0.75rem; margin-left: 0.5rem; }
+</style>
+</head>
+<body>
+<div class="container">
+  <div class="nav">
+    <a href="index.html">< Back to Course</a>
+    <span class="xp-badge">+140 XP</span>
+  </div>
+
+  <h1>Module 06: Hash Functions & Bloom Filters</h1>
+  <p class="module-tag">FNV hash, AHash, gxhash, bloom filter probability, gossip dedup</p>
+
+  <h2>1. What is a Hash Function?</h2>
+  <p>A hash function takes input of <em>any size</em> and produces a fixed-size output. Like a fingerprint for data.</p>
+
+  <pre><code>// Properties of a good hash function:
+// 1. Deterministic: same input always gives same output
+// 2. Fast to compute
+// 3. Uniform distribution: outputs spread evenly across range
+// 4. Avalanche effect: small input change = completely different output
+
+hash("hello")  => 0x5D41402ABC4B...  (fixed size output)
+hash("hellp")  => 0xE91B2C4F87A1...  (completely different!)
+hash("a very long string...") => 0x3FA8... (still same size)</code></pre>
+
+  <h2>2. FNV Hash (Fowler-Noll-Vo)</h2>
+  <p>Simple and fast. Used in Sig's bloom filters for position calculation:</p>
+  <pre><code>// FNV-1a algorithm (from Sig's crypto module):
+pub fn hashWithOffset(bytes: []const u8, offset: u64) u64 {
+    // Start with the FNV offset basis XORed with custom offset
+    var hash: u64 = 0xcbf29ce484222325 ^ offset;
+
+    for (bytes) |byte| {
+        hash ^= byte;              // XOR with next byte
+        hash *%= 0x100000001b3;    // multiply by FNV prime (wrapping)
+    }
+    return hash;
+}
+
+// Why FNV for bloom filters?
+// - Very fast (just XOR + multiply per byte)
+// - Different 'offset' values produce independent hash functions
+// - Good enough distribution for bloom filter bit positions</code></pre>
+
+  <h2>3. gxhash (AES-NI Hardware Hash)</h2>
+  <p>Sig uses hardware AES instructions for blazing-fast pubkey hashing in hash maps:</p>
+
+  <div class="sig-note">
+    <strong>From shared/core/pubkey.zig - hash():</strong>
+    <p>Uses AES-NI CPU instructions (normally for encryption) as a fast hash. Since Pubkey is exactly 32 bytes (2 AES blocks), the entire hash stays in CPU registers.</p>
+  </div>
+
+  <pre><code>pub fn hash(self: *const Pubkey, seed: u64) u64 {
+    const AesBlock = std.crypto.core.aes.Block;
+
+    // Pre-computed constants (like encryption round keys)
+    const KEYS: [3]AesBlock = .{ ... };
+
+    // Create initial state from seed
+    var state = AesBlock.fromBytes(std.mem.asBytes(&[_]u64{ seed, seed }));
+
+    // "Hash" by running AES encryption rounds on the data
+    // AES hardware does complex byte mixing in 1 CPU cycle!
+    state = AesBlock.fromBytes(self.data[0..16]).encryptLast(state.encrypt(KEYS[0]));
+    state = AesBlock.fromBytes(self.data[16..32]).encryptLast(state.encrypt(KEYS[0]));
+
+    // Finalize
+    state = state.encrypt(KEYS[0]).encrypt(KEYS[1]).encryptLast(KEYS[2]);
+
+    // Truncate 128-bit result to 64 bits
+    const h: u128 = @bitCast(state.toBytes());
+    return @truncate(h);
+}
+
+// Why? AES-NI instructions are:
+// - 1 cycle throughput on modern CPUs
+// - Excellent avalanche/mixing properties
+// - Perfect for hash map key hashing (not cryptographic!)</code></pre>
+
+  <h2>4. Bloom Filters: Probabilistic Membership</h2>
+  <p>A bloom filter answers: "Is this item in the set?" with two possible answers:</p>
+  <ul style="margin: 1rem 0 1rem 2rem; color: #c0c8d8;">
+    <li><strong>"Definitely NOT in set"</strong> - 100% certain</li>
+    <li><strong>"Probably in set"</strong> - might be a false positive!</li>
+  </ul>
+  <p>It uses a bit array + multiple hash functions. Much smaller than storing actual items.</p>
+
+  <h3>How it works:</h3>
+  <pre><code>// Adding "hello" to a bloom filter with 2 hash functions:
+// Bit array (16 bits):  [0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0]
+//
+// hash1("hello") % 16 = 3    -> set bit 3
+// hash2("hello") % 16 = 11   -> set bit 11
+//
+// After:                [0 0 0 1 0 0 0 0 0 0 0 1 0 0 0 0]
+//                              ^                 ^
+
+// Checking "hello": hash1=3 (set), hash2=11 (set) -> "probably in set"
+// Checking "world": hash1=7 (not set) -> "definitely NOT in set"
+// Checking "xyz":   hash1=3 (set), hash2=9 (not set) -> "definitely NOT"</code></pre>
+
+  <h3>Sig's Bloom Filter Implementation:</h3>
+  <pre><code>// From src/bloom/bloom.zig
+pub const Bloom = struct {
+    keys: ArrayList(u64),           // hash function seeds
+    bits: DynamicArrayBitSet(u64),  // the bit array
+    num_bits_set: u64,
+
+    pub fn add(self: *Bloom, key: []const u8) void {
+        // For each hash function (different seed):
+        for (self.keys.items) |hash_index| {
+            const i = self.pos(key, hash_index);  // compute bit position
+            if (!self.bits.isSet(i)) {
+                self.num_bits_set +|= 1;
+                self.bits.set(i);  // set the bit
+            }
+        }
+    }
+
+    pub fn contains(self: *const Bloom, key: []const u8) bool {
+        for (self.keys.items) |hash_index| {
+            const i = self.pos(key, hash_index);
+            if (!self.bits.isSet(i)) return false;  // definitely not in set
+        }
+        return true;  // probably in set (all bits were set)
+    }
+
+    fn pos(self: *const Bloom, bytes: []const u8, hash_index: u64) u64 {
+        return FnvHasher.hashWithOffset(bytes, hash_index) % self.bits.capacity();
+    }
+};</code></pre>
+
+  <h2>5. Bloom Filters in Gossip Protocol</h2>
+  <p>Sig uses bloom filters in the gossip protocol's <strong>pull request</strong> mechanism:</p>
+  <pre><code>// Problem: Node A wants to ask Node B for gossip data it doesn't have.
+// But it can't send its entire dataset (too big).
+//
+// Solution: Node A sends a bloom filter of what it HAS.
+// Node B checks each item against the filter:
+//   - "Definitely not in A's set" -> send this item to A
+//   - "Probably in A's set" -> don't send (A likely has it)
+//
+// False positives mean A occasionally misses an item,
+// but that's OK - it'll get it next pull cycle.
+
+// The gossip protocol uses RANDOM seeds for bloom filters
+// to get different false positive patterns each time!</code></pre>
+
+  <h2>6. Interactive: Bloom Filter Demo</h2>
+  <div class="bloom-demo">
+    <p style="color: #e0e6f0; font-weight: bold; margin-bottom: 0.5rem;">16-bit Bloom Filter (2 hash functions)</p>
+    <div class="bits" id="bloomBits"></div>
+    <div style="margin-top: 1rem;">
+      <input type="text" id="bloomInput" placeholder="Type a word...">
+      <button onclick="bloomAdd()">Add</button>
+      <button onclick="bloomCheck()">Check</button>
+      <button onclick="bloomReset()">Reset</button>
+    </div>
+    <div class="result" id="bloomResult"></div>
+  </div>
+
+  <!-- CHALLENGE SECTION -->
+  <h2>Challenges</h2>
+  <div class="quiz-section" style="border-color: #7c3aed;">
+    <h3 style="color: #7c3aed;">Challenge: Bloom Filter False Positive Rate</h3>
+    <p style="color:#c0c8d8;">Given a bloom filter configuration, predict if a lookup will give a definite "NO" or a "MAYBE".</p>
+    <p style="color:#8892a8;font-size:0.8rem;">8-bit filter, 2 hash functions. Items are added first, then you check a query.</p>
+    <div style="margin:1rem 0;">
+      <div style="color:#8892a8;font-size:0.85rem;">Added items: <span style="color:#10b981;" id="ch1_added"></span></div>
+      <div style="color:#8892a8;font-size:0.85rem;margin-top:0.3rem;">Filter bits: <span style="font-family:monospace;color:#f59e0b;" id="ch1_bits"></span></div>
+      <div style="color:#e0e6f0;font-size:1rem;margin-top:0.5rem;">Query: <strong id="ch1_query"></strong></div>
+    </div>
+    <div style="display:flex;gap:0.5rem;">
+      <button onclick="ch1_pick(true)" style="background:#1a2940;border:1px solid #00d4ff;color:#00d4ff;padding:0.5rem 1.2rem;border-radius:6px;cursor:pointer;font-family:inherit;">MAYBE in set</button>
+      <button onclick="ch1_pick(false)" style="background:#1a1a2e;border:1px solid #7c3aed;color:#7c3aed;padding:0.5rem 1.2rem;border-radius:6px;cursor:pointer;font-family:inherit;">DEFINITELY NOT</button>
+      <button onclick="ch1_gen()" style="background:#1a2940;border:none;color:#00d4ff;padding:0.5rem 1rem;border-radius:6px;cursor:pointer;font-family:inherit;">Next</button>
+    </div>
+    <div id="ch1_fb" style="margin-top:0.8rem;font-size:0.9rem;min-height:1.5rem;"></div>
+    <div style="color:#8892a8;font-size:0.8rem;margin-top:0.3rem;">Score: <span id="ch1_score">0</span>/<span id="ch1_total">0</span></div>
+  </div>
+
+  <!-- QUIZ -->
+  <h2>Quiz Time!</h2>
+  <div class="quiz-section">
+    <h3>Test Your Understanding</h3>
+
+    <div class="question" id="q1">
+      <p>Q1: A bloom filter says an item is "probably in the set". What does this mean?</p>
+      <div class="options">
+        <div class="option" onclick="answer(1, this, 'a')">A) All hash positions are set, but other items might have set those same bits (false positive possible)</div>
+        <div class="option" onclick="answer(1, this, 'b')">B) The item is definitely in the set</div>
+        <div class="option" onclick="answer(1, this, 'b')">C) The item was in the set but was deleted</div>
+        <div class="option" onclick="answer(1, this, 'b')">D) The bloom filter is corrupted</div>
+      </div>
+      <div class="feedback" id="fb1"></div>
+    </div>
+
+    <div class="question" id="q2">
+      <p>Q2: Why does Sig use AES-NI hardware instructions for pubkey hashing?</p>
+      <div class="options">
+        <div class="option" onclick="answer(2, this, 'b')">A) For cryptographic security</div>
+        <div class="option" onclick="answer(2, this, 'a')">B) Because AES rounds are 1-cycle, give great mixing, and 32 bytes = 2 AES blocks fits perfectly</div>
+        <div class="option" onclick="answer(2, this, 'b')">C) Because Zig requires hardware hash functions</div>
+        <div class="option" onclick="answer(2, this, 'b')">D) To encrypt the pubkeys before hashing</div>
+      </div>
+      <div class="feedback" id="fb2"></div>
+    </div>
+
+    <div class="question" id="q3">
+      <p>Q3: In Sig's gossip pull requests, who sends the bloom filter?</p>
+      <div class="options">
+        <div class="option" onclick="answer(3, this, 'a')">A) The requester - containing items it already HAS, so the responder sends only new items</div>
+        <div class="option" onclick="answer(3, this, 'b')">B) The responder - containing items it wants to send</div>
+        <div class="option" onclick="answer(3, this, 'b')">C) Both sides exchange bloom filters</div>
+        <div class="option" onclick="answer(3, this, 'b')">D) Neither - bloom filters are only for local deduplication</div>
+      </div>
+      <div class="feedback" id="fb3"></div>
+    </div>
+
+    <div class="question" id="q4">
+      <p>Q4: How does FNV hash produce multiple independent hash functions for a bloom filter?</p>
+      <div class="options">
+        <div class="option" onclick="answer(4, this, 'b')">A) By running the hash multiple times on the same data</div>
+        <div class="option" onclick="answer(4, this, 'a')">B) By XORing the initial state with different offset/seed values</div>
+        <div class="option" onclick="answer(4, this, 'b')">C) By using different prime numbers for each function</div>
+        <div class="option" onclick="answer(4, this, 'b')">D) By hashing different subsets of the input</div>
+      </div>
+      <div class="feedback" id="fb4"></div>
+    </div>
+
+    <div class="question" id="q5">
+      <p>Q5: Can a bloom filter produce false negatives (saying "not in set" when the item IS in the set)?</p>
+      <div class="options">
+        <div class="option" onclick="answer(5, this, 'a')">A) No - if all hash positions are set, the item was definitely added (or it's a false positive from others)</div>
+        <div class="option" onclick="answer(5, this, 'b')">B) Yes - due to hash collisions</div>
+        <div class="option" onclick="answer(5, this, 'b')">C) Yes - if the filter is too small</div>
+        <div class="option" onclick="answer(5, this, 'b')">D) Yes - after too many additions</div>
+      </div>
+      <div class="feedback" id="fb5"></div>
+    </div>
+  </div>
+
+  <button class="complete-btn" id="completeBtn" onclick="completeModule()">Complete Module & Earn 140 XP</button>
+</div>
+
+<script>
+// Bloom filter demo
+let bloomBits = new Array(16).fill(0);
+
+function renderBloom() {
+  const container = document.getElementById('bloomBits');
+  container.innerHTML = bloomBits.map((b, i) =>
+    `<div class="bit ${b ? 'set' : ''}">${i}</div>`
+  ).join('');
+}
+
+function simpleHash(str, seed) {
+  let h = seed ^ 0xcbf29ce484222325n;
+  for (let i = 0; i < str.length; i++) {
+    h ^= BigInt(str.charCodeAt(i));
+    h = BigInt.asUintN(64, h * 0x100000001b3n);
+  }
+  return Number(BigInt.asUintN(64, h) % 16n);
+}
+
+function bloomAdd() {
+  const val = document.getElementById('bloomInput').value.trim();
+  if (!val) return;
+  const p1 = simpleHash(val, 1n);
+  const p2 = simpleHash(val, 2n);
+  bloomBits[p1] = 1;
+  bloomBits[p2] = 1;
+  renderBloom();
+  document.getElementById('bloomResult').textContent = `Added "${val}" -> set bits ${p1} and ${p2}`;
+  document.getElementById('bloomResult').style.color = '#10b981';
+}
+
+function bloomCheck() {
+  const val = document.getElementById('bloomInput').value.trim();
+  if (!val) return;
+  const p1 = simpleHash(val, 1n);
+  const p2 = simpleHash(val, 2n);
+  const result = bloomBits[p1] && bloomBits[p2];
+  document.getElementById('bloomResult').textContent = result
+    ? `"${val}" -> bits ${p1},${p2} set. PROBABLY in set (could be false positive)`
+    : `"${val}" -> bit ${!bloomBits[p1] ? p1 : p2} NOT set. DEFINITELY not in set`;
+  document.getElementById('bloomResult').style.color = result ? '#f59e0b' : '#ef4444';
+}
+
+function bloomReset() {
+  bloomBits = new Array(16).fill(0);
+  renderBloom();
+  document.getElementById('bloomResult').textContent = 'Reset!';
+  document.getElementById('bloomResult').style.color = '#8892a8';
+}
+
+renderBloom();
+
+// Quiz
+const TOTAL_QUESTIONS = 5;
+const MODULE_ID = '06';
+const MODULE_XP = 140;
+let answered = {};
+let correctCount = 0;
+
+const EXPLANATIONS = {
+  1: 'A bloom filter never has false negatives, but CAN have false positives. If all bit positions are set, it might be because OTHER items happened to set those same bits. More items = more false positives.',
+  2: 'AES-NI instructions execute in 1 clock cycle and provide excellent bit mixing (designed for cryptography). A 32-byte Pubkey is exactly 2 AES blocks, so the entire hash fits in SIMD registers with no memory access.',
+  3: 'The requester sends a bloom filter encoding what it already has. The responder checks each of its items against the filter and only sends items that are "definitely not" in the requester\'s set.',
+  4: 'FNV hash uses the offset/seed value by XORing it with the initial hash state (0xcbf29ce484222325 ^ offset). Different seeds produce completely different hash sequences from the same input data.',
+  5: 'Bloom filters NEVER produce false negatives. If you add an item, its bit positions are set forever (no deletion). A "not in set" answer is always correct. Only "in set" can be wrong (false positive).',
+};
+
+function answer(qNum, el, correctness) {
+  if (answered[qNum]) return;
+  answered[qNum] = true;
+  const options = el.parentElement.querySelectorAll('.option');
+  options.forEach(o => o.classList.add('disabled'));
+  const fb = document.getElementById('fb' + qNum);
+  if (correctness === 'a') {
+    el.classList.add('correct');
+    fb.className = 'feedback show correct';
+    fb.textContent = 'Correct! ' + EXPLANATIONS[qNum];
+    correctCount++;
+  } else {
+    el.classList.add('wrong');
+    fb.className = 'feedback show wrong';
+    fb.textContent = 'Not quite. ' + EXPLANATIONS[qNum];
+    options.forEach(o => { if (o.onclick.toString().includes("'a'")) o.classList.add('correct'); });
+  }
+  if (Object.keys(answered).length === TOTAL_QUESTIONS) {
+    document.getElementById('completeBtn').classList.add('show');
+  }
+}
+
+function completeModule() {
+  const progress = JSON.parse(localStorage.getItem('sig_course_progress') || '{}');
+  progress[MODULE_ID] = { completed: true, xp: Math.round(MODULE_XP * (correctCount / TOTAL_QUESTIONS)), questionsAnswered: TOTAL_QUESTIONS, correctAnswers: correctCount, timestamp: Date.now() };
+  localStorage.setItem('sig_course_progress', JSON.stringify(progress));
+  window.location.href = 'index.html';
+}
+
+// Challenge: Bloom filter prediction
+let ch1_correct_ans=true,ch1_s=0,ch1_t2=0;
+function ch1_hash(str,seed){let h=seed^0xcbf29ce4;for(let i=0;i<str.length;i++){h^=str.charCodeAt(i);h=Math.imul(h,0x1b3)&0xFF;}return h%8;}
+function ch1_gen(){
+  const words=['apple','banana','cat','dog','egg','fish','grape','hat','ice','jam','kite','lemon'];
+  const added=[];const bits=new Array(8).fill(0);
+  const numAdd=Math.floor(Math.random()*3)+1;
+  for(let i=0;i<numAdd;i++){const w=words[Math.floor(Math.random()*words.length)];if(!added.includes(w)){added.push(w);bits[ch1_hash(w,1)]=1;bits[ch1_hash(w,2)]=1;}}
+  const queryAdded=Math.random()<0.4;
+  let query;
+  if(queryAdded&&added.length>0)query=added[Math.floor(Math.random()*added.length)];
+  else{do{query=words[Math.floor(Math.random()*words.length)];}while(added.includes(query));}
+  const p1=ch1_hash(query,1),p2=ch1_hash(query,2);
+  ch1_correct_ans=bits[p1]===1&&bits[p2]===1;
+  document.getElementById('ch1_added').textContent=added.join(', ');
+  document.getElementById('ch1_bits').textContent=bits.map((b,i)=>b?`[${i}:1]`:`[${i}:0]`).join(' ');
+  document.getElementById('ch1_query').textContent=`"${query}" (hash1=${p1}, hash2=${p2})`;
+  document.getElementById('ch1_fb').textContent='';
+}
+function ch1_pick(v){
+  ch1_t2++;
+  if(v===ch1_correct_ans){ch1_s++;document.getElementById('ch1_fb').innerHTML='<span style="color:#10b981">Correct! Check if ALL hash positions are set.</span>';}
+  else{document.getElementById('ch1_fb').innerHTML=`<span style="color:#ef4444">Wrong. ${ch1_correct_ans?'Both bit positions were set (maybe in set).':'At least one bit was 0 (definitely not in set).'}</span>`;}
+  document.getElementById('ch1_score').textContent=ch1_s;
+  document.getElementById('ch1_total').textContent=ch1_t2;
+  setTimeout(ch1_gen,1000);
+}
+ch1_gen();
+</script>
+</body>
+</html>

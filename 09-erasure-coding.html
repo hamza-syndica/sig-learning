@@ -1,0 +1,393 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Module 09: Erasure Coding - Low-Level Fundamentals</title>
+<style>
+* { margin: 0; padding: 0; box-sizing: border-box; }
+body { font-family: 'JetBrains Mono', 'Fira Code', monospace; background: #0a0e17; color: #e0e6f0; min-height: 100vh; padding: 2rem; line-height: 1.7; }
+.container { max-width: 800px; margin: 0 auto; }
+.nav { display: flex; justify-content: space-between; align-items: center; margin-bottom: 2rem; }
+.nav a { color: #00d4ff; text-decoration: none; font-size: 0.9rem; }
+h1 { font-size: 1.8rem; color: #00d4ff; margin-bottom: 0.3rem; }
+h2 { font-size: 1.3rem; color: #7c3aed; margin: 2rem 0 1rem; border-bottom: 1px solid #2a3040; padding-bottom: 0.5rem; }
+h3 { font-size: 1.1rem; color: #e0e6f0; margin: 1.5rem 0 0.8rem; }
+.module-tag { color: #8892a8; font-size: 0.85rem; margin-bottom: 1.5rem; }
+p { margin-bottom: 1rem; color: #c0c8d8; }
+code { background: #1a1f2e; padding: 0.15rem 0.4rem; border-radius: 4px; font-size: 0.9em; color: #00d4ff; }
+pre { background: #0f1320; border: 1px solid #2a3040; border-radius: 8px; padding: 1.2rem; margin: 1rem 0; overflow-x: auto; font-size: 0.85rem; line-height: 1.5; }
+pre code { background: none; padding: 0; color: #e0e6f0; }
+.sig-note { background: #0f1a2e; border-left: 3px solid #00d4ff; padding: 1rem; margin: 1rem 0; border-radius: 0 8px 8px 0; }
+.sig-note strong { color: #00d4ff; }
+.math-box { background: #0f1320; border: 1px solid #2a3040; border-radius: 8px; padding: 1.2rem; margin: 1rem 0; color: #f59e0b; font-size: 0.9rem; }
+.quiz-section { background: #12172a; border: 1px solid #2a3040; border-radius: 12px; padding: 1.5rem; margin: 2rem 0; }
+.quiz-section h3 { color: #f59e0b; margin-top: 0; }
+.question { margin: 1.5rem 0; }
+.question p { color: #e0e6f0; font-weight: bold; margin-bottom: 0.8rem; }
+.options { display: flex; flex-direction: column; gap: 0.5rem; }
+.option { background: #1a1f2e; border: 1px solid #2a3040; border-radius: 8px; padding: 0.8rem 1rem; cursor: pointer; transition: all 0.2s; }
+.option:hover { border-color: #00d4ff; }
+.option.correct { border-color: #10b981; background: #0f2922; }
+.option.wrong { border-color: #ef4444; background: #2a1a1a; }
+.option.disabled { pointer-events: none; opacity: 0.7; }
+.feedback { margin-top: 0.8rem; padding: 0.8rem; border-radius: 8px; display: none; font-size: 0.9rem; }
+.feedback.show { display: block; }
+.feedback.correct { background: #0f2922; color: #10b981; }
+.feedback.wrong { background: #2a1a1a; color: #ef4444; }
+.complete-btn { background: linear-gradient(135deg, #00d4ff, #7c3aed); border: none; color: white; padding: 1rem 2rem; border-radius: 8px; font-family: inherit; font-size: 1rem; cursor: pointer; margin-top: 2rem; display: none; font-weight: bold; }
+.complete-btn.show { display: inline-block; }
+.xp-badge { display: inline-block; background: #1a2940; color: #f59e0b; padding: 0.2rem 0.6rem; border-radius: 12px; font-size: 0.75rem; margin-left: 0.5rem; }
+</style>
+</head>
+<body>
+<div class="container">
+  <div class="nav">
+    <a href="index.html">< Back to Course</a>
+    <span class="xp-badge">+170 XP</span>
+  </div>
+
+  <h1>Module 09: Erasure Coding</h1>
+  <p class="module-tag">Reed-Solomon codes, Galois Fields, recovering lost data, shred FEC</p>
+
+  <h2>1. The Problem: Lost Packets</h2>
+  <p>When Sig sends shreds (data chunks) over UDP, some will be lost. How do we recover without retransmitting?</p>
+  <pre><code>// Scenario: A leader produces 32 data shreds for a block
+// They're sent to validators via the Turbine tree (UDP)
+//
+// Problem: 5 shreds are lost in transit!
+//
+// Option 1: Ask leader to retransmit (slow, adds latency)
+// Option 2: Erasure coding! Send extra "parity" shreds that
+//           allow reconstruction of ANY lost shreds.
+
+// Solana typically uses 32 data + 32 parity shreds
+// Can recover from losing up to 32 of any 64 shreds!</code></pre>
+
+  <h2>2. Simple Example: XOR Parity</h2>
+  <p>The simplest erasure code: XOR. Given data A and B, create parity P = A ^ B:</p>
+
+  <div class="math-box">
+Data A:   1 0 1 1 0 0 1 0<br>
+Data B:   0 1 1 0 1 0 0 1<br>
+Parity P: 1 1 0 1 1 0 1 1  (A XOR B)<br><br>
+If A is lost: A = P XOR B = 1 1 0 1 1 0 1 1 XOR 0 1 1 0 1 0 0 1 = 1 0 1 1 0 0 1 0 <br>
+If B is lost: B = P XOR A = 1 1 0 1 1 0 1 1 XOR 1 0 1 1 0 0 1 0 = 0 1 1 0 1 0 0 1
+  </div>
+
+  <p>Limitation: XOR can only recover from ONE loss. Reed-Solomon can recover from MANY losses!</p>
+
+  <h2>3. Reed-Solomon: The Math (Simplified)</h2>
+  <p>Reed-Solomon treats data as a polynomial and evaluates it at extra points. Those extra points are the parity shreds.</p>
+
+  <pre><code>// Conceptual model (simplified):
+// Given 4 data values: [D0, D1, D2, D3]
+// Treat them as coefficients of a polynomial:
+//   f(x) = D0 + D1*x + D2*x^2 + D3*x^3
+//
+// Evaluate at 4 MORE points to get parity:
+//   P0 = f(4), P1 = f(5), P2 = f(6), P3 = f(7)
+//
+// Send all 8 values: [D0, D1, D2, D3, P0, P1, P2, P3]
+// If ANY 4 are received, we can reconstruct the polynomial
+// (4 points uniquely determine a degree-3 polynomial!)
+
+// But wait - regular arithmetic overflows!
+// Solution: Galois Field arithmetic (next section)</code></pre>
+
+  <h2>4. Galois Fields: Math Without Overflow</h2>
+  <p>Regular arithmetic on bytes overflows (255 + 1 = 0). Galois Field GF(2^8) defines arithmetic that always stays within 0-255:</p>
+
+  <pre><code>// GF(2^8) - a "field" of 256 elements (perfect for bytes!)
+//
+// Addition in GF(2^8) = XOR
+//   5 + 3 = 5 ^ 3 = 6  (no overflow ever!)
+//
+// Multiplication in GF(2^8) = polynomial multiplication mod irreducible poly
+//   More complex, but result is always 0-255
+//   Usually done via lookup tables for speed
+//
+// Key properties:
+// - Every non-zero element has a multiplicative inverse
+// - No overflow or precision loss
+// - Perfect for byte-level erasure coding
+
+// Sig uses pre-computed tables (from reed_solomon_table.zig):
+// mul_table[a][b] = a * b in GF(2^8)
+// log_table[a] = discrete log of a
+// exp_table[a] = anti-log (exponential) of a</code></pre>
+
+  <h2>5. Sig's Reed-Solomon Implementation</h2>
+
+  <div class="sig-note">
+    <strong>From src/ledger/reed_solomon.zig:</strong>
+  </div>
+
+  <pre><code>pub const ReedSolomon = struct {
+    data_shard_count: usize,    // e.g., 32 data shreds
+    parity_shard_count: usize,  // e.g., 32 parity shreds
+    total_shard_count: usize,   // 64 total
+    matrix: Matrix,             // encoding matrix (Vandermonde-derived)
+
+    pub fn init(allocator: Allocator, data: usize, parity: usize) !ReedSolomon {
+        // Validation
+        if (data == 0) return error.TooFewDataShards;
+        if (parity == 0) return error.TooFewParityShards;
+        if (data + parity > 255) return error.TooManyShards;  // GF(2^8) limit!
+
+        // Build encoding matrix from Vandermonde matrix
+        const vandermonde = try Matrix.initVandermonde(allocator, data + parity, data);
+        defer vandermonde.deinit(allocator);
+
+        // Normalize so top part is identity matrix
+        const top = try vandermonde.subMatrix(allocator, 0, 0, data, data);
+        defer top.deinit(allocator);
+        const inverted = try top.invert(allocator);
+        defer inverted.deinit(allocator);
+        const matrix = try vandermonde.multiply(allocator, inverted);
+
+        return ReedSolomon{ .matrix = matrix, ... };
+    }
+
+    // Reconstruct missing shreds!
+    pub fn reconstruct(self: *const ReedSolomon, allocator: Allocator,
+                       shards: []?[]const u8, data_only: bool) !void {
+        // 1. Find which shards are present
+        // 2. Build sub-matrix from present shards
+        // 3. Invert the sub-matrix
+        // 4. Multiply to recover missing shards
+        var arena = std.heap.ArenaAllocator.init(allocator);
+        defer arena.deinit();  // all temp math freed at once
+        // ... (matrix math in GF(2^8))
+    }
+};</code></pre>
+
+  <h2>6. How Shreds Use Reed-Solomon</h2>
+  <pre><code>// A Solana block is split into shreds (data units):
+//
+// Block data: [=============== transactions ===============]
+//                    |
+//          Split into data shreds:
+// [Data 0][Data 1][Data 2]...[Data 31]  (32 data shreds)
+//                    |
+//         Reed-Solomon encoding:
+// [Parity 0][Parity 1]...[Parity 31]   (32 parity shreds)
+//                    |
+//         Send all 64 shreds via Turbine
+//                    |
+//   Validator receives 40 out of 64 (24 lost!)
+//   But 40 >= 32 (data_shards), so we can reconstruct!
+//                    |
+//         Reed-Solomon decoding:
+// [Data 0][Data 1][Data 2]...[Data 31]  (all data recovered!)
+//                    |
+//         Reassemble block, replay transactions
+
+// The FEC (Forward Error Correction) set in Sig:
+// Each set has a data_shreds:parity_shreds ratio
+// Common: 32:32 (can lose up to 50% of shreds!)</code></pre>
+
+  <h2>7. Vandermonde Matrix</h2>
+  <pre><code>// The encoding matrix is derived from a Vandermonde matrix:
+// Each row i, column j has value: i^j in GF(2^8)
+//
+// For 4 data, 2 parity (6 total):
+//
+//     [ 1  1  1  1 ]     <- evaluating at x=1
+//     [ 1  2  4  8 ]     <- evaluating at x=2
+//     [ 1  3  9 27 ]     <- evaluating at x=3
+//     [ 1  4 16 64 ]     <- evaluating at x=4
+//     [ 1  5 25 125]     <- evaluating at x=5  (parity row)
+//     [ 1  6 36 216]     <- evaluating at x=6  (parity row)
+//
+// After normalization, top rows become identity matrix:
+//     [ 1  0  0  0 ]     <- data shred 0 = data[0] unchanged!
+//     [ 0  1  0  0 ]     <- data shred 1 = data[1] unchanged!
+//     [ 0  0  1  0 ]     <- data shred 2 = data[2] unchanged!
+//     [ 0  0  0  1 ]     <- data shred 3 = data[3] unchanged!
+//     [ a  b  c  d ]     <- parity 0 = a*D0 + b*D1 + c*D2 + d*D3
+//     [ e  f  g  h ]     <- parity 1 = e*D0 + f*D1 + g*D2 + h*D3</code></pre>
+
+  <!-- CHALLENGE SECTION -->
+  <h2>Challenges</h2>
+  <div class="quiz-section" style="border-color: #7c3aed;">
+    <h3 style="color: #7c3aed;">Challenge: Can We Reconstruct?</h3>
+    <p style="color:#c0c8d8;">Given data/parity shard counts and how many were lost, can we still recover all data?</p>
+    <div style="margin:1rem 0;">
+      <p style="color:#e0e6f0;font-size:1.05rem;" id="ch1_q"></p>
+      <p style="color:#8892a8;font-size:0.8rem;">Rule: need at least (data_shards) total shards to reconstruct.</p>
+    </div>
+    <div style="display:flex;gap:0.5rem;">
+      <button onclick="ch1_pick(true)" style="background:#0f2922;border:1px solid #10b981;color:#10b981;padding:0.5rem 1.5rem;border-radius:6px;cursor:pointer;font-family:inherit;">Can Recover</button>
+      <button onclick="ch1_pick(false)" style="background:#2a1a1a;border:1px solid #ef4444;color:#ef4444;padding:0.5rem 1.5rem;border-radius:6px;cursor:pointer;font-family:inherit;">Data Lost</button>
+      <button onclick="ch1_gen()" style="background:#1a2940;border:none;color:#00d4ff;padding:0.5rem 1rem;border-radius:6px;cursor:pointer;font-family:inherit;">Next</button>
+    </div>
+    <div id="ch1_fb" style="margin-top:0.8rem;font-size:0.9rem;min-height:1.5rem;"></div>
+    <div style="color:#8892a8;font-size:0.8rem;margin-top:0.3rem;">Streak: <span id="ch1_streak">0</span> | Best: <span id="ch1_best">0</span></div>
+  </div>
+
+  <div class="quiz-section" style="border-color: #7c3aed; margin-top:1rem;">
+    <h3 style="color: #7c3aed;">Challenge: GF(2^8) Arithmetic</h3>
+    <p style="color:#c0c8d8;">In Galois Field 2^8, addition is XOR. Solve these!</p>
+    <div style="margin:1rem 0;">
+      <p style="color:#00d4ff;font-size:1.1rem;" id="ch2_q"></p>
+    </div>
+    <div style="display:flex;gap:0.5rem;align-items:center;">
+      <input type="number" id="ch2_input" min="0" max="255" style="background:#1a1f2e;border:1px solid #2a3040;color:#e0e6f0;padding:0.5rem;border-radius:4px;font-family:inherit;width:80px;">
+      <button onclick="ch2_check()" style="background:#7c3aed;border:none;color:white;padding:0.5rem 1rem;border-radius:6px;cursor:pointer;font-family:inherit;">Check</button>
+      <button onclick="ch2_gen()" style="background:#1a2940;border:none;color:#00d4ff;padding:0.5rem 1rem;border-radius:6px;cursor:pointer;font-family:inherit;">Next</button>
+    </div>
+    <div id="ch2_fb" style="margin-top:0.8rem;font-size:0.9rem;min-height:1.5rem;"></div>
+  </div>
+
+  <!-- QUIZ -->
+  <h2>Quiz Time!</h2>
+  <div class="quiz-section">
+    <h3>Test Your Understanding</h3>
+
+    <div class="question" id="q1">
+      <p>Q1: If Sig uses 32 data shreds and 32 parity shreds, how many shreds can be lost and still recover all data?</p>
+      <div class="options">
+        <div class="option" onclick="answer(1, this, 'a')">A) Up to 32 (any 32 of the 64 total can be lost)</div>
+        <div class="option" onclick="answer(1, this, 'b')">B) Exactly 32 data shreds can be lost</div>
+        <div class="option" onclick="answer(1, this, 'b')">C) Up to 16 (half the parity)</div>
+        <div class="option" onclick="answer(1, this, 'b')">D) Only parity shreds can be lost</div>
+      </div>
+      <div class="feedback" id="fb1"></div>
+    </div>
+
+    <div class="question" id="q2">
+      <p>Q2: Why does Reed-Solomon use GF(2^8) instead of normal arithmetic?</p>
+      <div class="options">
+        <div class="option" onclick="answer(2, this, 'b')">A) It's faster on modern CPUs</div>
+        <div class="option" onclick="answer(2, this, 'a')">B) Normal arithmetic overflows; GF(2^8) keeps all values within 0-255 and every element has an inverse</div>
+        <div class="option" onclick="answer(2, this, 'b')">C) GF(2^8) uses less memory</div>
+        <div class="option" onclick="answer(2, this, 'b')">D) It produces better parity data</div>
+      </div>
+      <div class="feedback" id="fb2"></div>
+    </div>
+
+    <div class="question" id="q3">
+      <p>Q3: What is addition in GF(2^8)?</p>
+      <div class="options">
+        <div class="option" onclick="answer(3, this, 'a')">A) XOR (bitwise exclusive OR)</div>
+        <div class="option" onclick="answer(3, this, 'b')">B) Normal addition modulo 256</div>
+        <div class="option" onclick="answer(3, this, 'b')">C) Multiplication followed by modulo</div>
+        <div class="option" onclick="answer(3, this, 'b')">D) Bit rotation</div>
+      </div>
+      <div class="feedback" id="fb3"></div>
+    </div>
+
+    <div class="question" id="q4">
+      <p>Q4: Why is the total_shard_count limited to 255 in Sig's Reed-Solomon?</p>
+      <div class="options">
+        <div class="option" onclick="answer(4, this, 'b')">A) UDP packet size limitation</div>
+        <div class="option" onclick="answer(4, this, 'a')">B) GF(2^8) has 256 elements (0-255); the Vandermonde matrix needs distinct evaluation points</div>
+        <div class="option" onclick="answer(4, this, 'b')">C) Memory constraint</div>
+        <div class="option" onclick="answer(4, this, 'b')">D) It's arbitrary, could be higher</div>
+      </div>
+      <div class="feedback" id="fb4"></div>
+    </div>
+
+    <div class="question" id="q5">
+      <p>Q5: Why does Sig use an ArenaAllocator inside the reconstruct() function?</p>
+      <div class="options">
+        <div class="option" onclick="answer(5, this, 'b')">A) Arenas are required for GF(2^8) math</div>
+        <div class="option" onclick="answer(5, this, 'a')">B) Reconstruction creates many temporary matrices; arena frees them all at once when done</div>
+        <div class="option" onclick="answer(5, this, 'b')">C) To prevent memory fragmentation permanently</div>
+        <div class="option" onclick="answer(5, this, 'b')">D) For thread safety</div>
+      </div>
+      <div class="feedback" id="fb5"></div>
+    </div>
+  </div>
+
+  <button class="complete-btn" id="completeBtn" onclick="completeModule()">Complete Module & Earn 170 XP</button>
+</div>
+
+<script>
+const TOTAL_QUESTIONS = 5;
+const MODULE_ID = '09';
+const MODULE_XP = 170;
+let answered = {};
+let correctCount = 0;
+
+const EXPLANATIONS = {
+  1: 'With K data shreds and M parity shreds, you need any K shreds out of K+M total to reconstruct. So with 32 data + 32 parity = 64 total, you need any 32. You can lose up to 32 of ANY combination.',
+  2: 'Regular byte arithmetic wraps at 256 (255+1=0), losing information and making equations unsolvable. GF(2^8) defines addition as XOR and multiplication via polynomial arithmetic, ensuring every non-zero element has a multiplicative inverse needed for matrix inversion.',
+  3: 'In GF(2^8), addition is defined as XOR. This is because the field is based on polynomials over GF(2), where coefficient addition is modulo 2, which is XOR. Note: subtraction is also XOR since -1 = 1 in GF(2).',
+  4: 'GF(2^8) contains exactly 256 elements (0 through 255). The Vandermonde matrix requires distinct evaluation points, and the field only has 255 non-zero elements to use as points, limiting total shards to 255.',
+  5: 'Reconstruction involves creating sub-matrices, inverting them, and multiplying. These temporary matrices are only needed during the computation. An ArenaAllocator lets them all be freed instantly with one deinit() instead of tracking each individually.',
+};
+
+function answer(qNum, el, correctness) {
+  if (answered[qNum]) return;
+  answered[qNum] = true;
+  const options = el.parentElement.querySelectorAll('.option');
+  options.forEach(o => o.classList.add('disabled'));
+  const fb = document.getElementById('fb' + qNum);
+  if (correctness === 'a') {
+    el.classList.add('correct');
+    fb.className = 'feedback show correct';
+    fb.textContent = 'Correct! ' + EXPLANATIONS[qNum];
+    correctCount++;
+  } else {
+    el.classList.add('wrong');
+    fb.className = 'feedback show wrong';
+    fb.textContent = 'Not quite. ' + EXPLANATIONS[qNum];
+    options.forEach(o => { if (o.onclick.toString().includes("'a'")) o.classList.add('correct'); });
+  }
+  if (Object.keys(answered).length === TOTAL_QUESTIONS) {
+    document.getElementById('completeBtn').classList.add('show');
+  }
+}
+
+function completeModule() {
+  const progress = JSON.parse(localStorage.getItem('sig_course_progress') || '{}');
+  progress[MODULE_ID] = { completed: true, xp: Math.round(MODULE_XP * (correctCount / TOTAL_QUESTIONS)), questionsAnswered: TOTAL_QUESTIONS, correctAnswers: correctCount, timestamp: Date.now() };
+  localStorage.setItem('sig_course_progress', JSON.stringify(progress));
+  window.location.href = 'index.html';
+}
+
+// Challenge 1: Reconstruction check
+let ch1_can=true,ch1_streak=0,ch1_best=0;
+function ch1_gen(){
+  const data=[4,8,16,32][Math.floor(Math.random()*4)];
+  const parity=[4,8,16,32][Math.floor(Math.random()*4)];
+  const total=data+parity;
+  const lost=Math.floor(Math.random()*(total))+1;
+  const remaining=total-lost;
+  ch1_can=remaining>=data;
+  document.getElementById('ch1_q').textContent=`${data} data + ${parity} parity = ${total} total shards. ${lost} lost. (${remaining} remaining)`;
+  document.getElementById('ch1_fb').textContent='';
+}
+function ch1_pick(v){
+  if(v===ch1_can){ch1_streak++;if(ch1_streak>ch1_best)ch1_best=ch1_streak;document.getElementById('ch1_fb').innerHTML='<span style="color:#10b981">Correct!</span>';}
+  else{ch1_streak=0;document.getElementById('ch1_fb').innerHTML=`<span style="color:#ef4444">Need at least data_shards (${document.getElementById('ch1_q').textContent.split(' ')[0]}) remaining shards.</span>`;}
+  document.getElementById('ch1_streak').textContent=ch1_streak;
+  document.getElementById('ch1_best').textContent=ch1_best;
+  setTimeout(ch1_gen,900);
+}
+ch1_gen();
+
+// Challenge 2: GF arithmetic
+let ch2_ans=0;
+function ch2_gen(){
+  const a=Math.floor(Math.random()*256),b=Math.floor(Math.random()*256);
+  const ops=['add (XOR)','subtract (also XOR!)'];
+  const op=ops[Math.floor(Math.random()*ops.length)];
+  ch2_ans=a^b;
+  document.getElementById('ch2_q').textContent=`GF(2^8) ${op}: ${a} + ${b} = ?`;
+  document.getElementById('ch2_input').value='';
+  document.getElementById('ch2_fb').textContent='';
+}
+function ch2_check(){
+  const v=parseInt(document.getElementById('ch2_input').value);
+  if(v===ch2_ans)document.getElementById('ch2_fb').innerHTML='<span style="color:#10b981">Correct! Remember: GF(2^8) add = XOR.</span>';
+  else document.getElementById('ch2_fb').innerHTML=`<span style="color:#ef4444">Answer: ${ch2_ans}. (${document.getElementById('ch2_q').textContent.split(': ')[1].split(' ')[0]} XOR ${document.getElementById('ch2_q').textContent.split('+ ')[1].split(' ')[0]} = ${ch2_ans})</span>`;
+  setTimeout(ch2_gen,1200);
+}
+ch2_gen();
+document.getElementById('ch2_input').addEventListener('keydown',e=>{if(e.key==='Enter')ch2_check();});
+</script>
+</body>
+</html>

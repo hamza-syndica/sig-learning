@@ -1,0 +1,403 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Module 08: Network Programming - Low-Level Fundamentals</title>
+<style>
+* { margin: 0; padding: 0; box-sizing: border-box; }
+body { font-family: 'JetBrains Mono', 'Fira Code', monospace; background: #0a0e17; color: #e0e6f0; min-height: 100vh; padding: 2rem; line-height: 1.7; }
+.container { max-width: 800px; margin: 0 auto; }
+.nav { display: flex; justify-content: space-between; align-items: center; margin-bottom: 2rem; }
+.nav a { color: #00d4ff; text-decoration: none; font-size: 0.9rem; }
+h1 { font-size: 1.8rem; color: #00d4ff; margin-bottom: 0.3rem; }
+h2 { font-size: 1.3rem; color: #7c3aed; margin: 2rem 0 1rem; border-bottom: 1px solid #2a3040; padding-bottom: 0.5rem; }
+h3 { font-size: 1.1rem; color: #e0e6f0; margin: 1.5rem 0 0.8rem; }
+.module-tag { color: #8892a8; font-size: 0.85rem; margin-bottom: 1.5rem; }
+p { margin-bottom: 1rem; color: #c0c8d8; }
+code { background: #1a1f2e; padding: 0.15rem 0.4rem; border-radius: 4px; font-size: 0.9em; color: #00d4ff; }
+pre { background: #0f1320; border: 1px solid #2a3040; border-radius: 8px; padding: 1.2rem; margin: 1rem 0; overflow-x: auto; font-size: 0.85rem; line-height: 1.5; }
+pre code { background: none; padding: 0; color: #e0e6f0; }
+.sig-note { background: #0f1a2e; border-left: 3px solid #00d4ff; padding: 1rem; margin: 1rem 0; border-radius: 0 8px 8px 0; }
+.sig-note strong { color: #00d4ff; }
+.net-diagram { background: #0f1320; border: 1px solid #2a3040; border-radius: 8px; padding: 1.2rem; margin: 1rem 0; font-size: 0.8rem; }
+.quiz-section { background: #12172a; border: 1px solid #2a3040; border-radius: 12px; padding: 1.5rem; margin: 2rem 0; }
+.quiz-section h3 { color: #f59e0b; margin-top: 0; }
+.question { margin: 1.5rem 0; }
+.question p { color: #e0e6f0; font-weight: bold; margin-bottom: 0.8rem; }
+.options { display: flex; flex-direction: column; gap: 0.5rem; }
+.option { background: #1a1f2e; border: 1px solid #2a3040; border-radius: 8px; padding: 0.8rem 1rem; cursor: pointer; transition: all 0.2s; }
+.option:hover { border-color: #00d4ff; }
+.option.correct { border-color: #10b981; background: #0f2922; }
+.option.wrong { border-color: #ef4444; background: #2a1a1a; }
+.option.disabled { pointer-events: none; opacity: 0.7; }
+.feedback { margin-top: 0.8rem; padding: 0.8rem; border-radius: 8px; display: none; font-size: 0.9rem; }
+.feedback.show { display: block; }
+.feedback.correct { background: #0f2922; color: #10b981; }
+.feedback.wrong { background: #2a1a1a; color: #ef4444; }
+.complete-btn { background: linear-gradient(135deg, #00d4ff, #7c3aed); border: none; color: white; padding: 1rem 2rem; border-radius: 8px; font-family: inherit; font-size: 1rem; cursor: pointer; margin-top: 2rem; display: none; font-weight: bold; }
+.complete-btn.show { display: inline-block; }
+.xp-badge { display: inline-block; background: #1a2940; color: #f59e0b; padding: 0.2rem 0.6rem; border-radius: 12px; font-size: 0.75rem; margin-left: 0.5rem; }
+</style>
+</head>
+<body>
+<div class="container">
+  <div class="nav">
+    <a href="index.html">< Back to Course</a>
+    <span class="xp-badge">+140 XP</span>
+  </div>
+
+  <h1>Module 08: Network Programming</h1>
+  <p class="module-tag">UDP sockets, POSIX APIs, packet formats, MTU, Solana protocols</p>
+
+  <h2>1. TCP vs UDP: Why Solana Uses UDP</h2>
+  <p>Solana's gossip and turbine protocols use <strong>UDP</strong> (User Datagram Protocol), not TCP:</p>
+
+  <div class="net-diagram" style="color: #c0c8d8;">
+<strong style="color: #10b981;">TCP (Transmission Control Protocol):</strong>
+  + Reliable delivery (retransmits lost packets)
+  + Ordered delivery (packets arrive in sequence)
+  + Flow control (won't overwhelm receiver)
+  - Connection overhead (3-way handshake)
+  - Head-of-line blocking (one lost packet blocks all)
+  - Higher latency
+
+<strong style="color: #f59e0b;">UDP (User Datagram Protocol):</strong>
+  + No connection setup (just send!)
+  + No head-of-line blocking
+  + Lower latency (no retransmission delays)
+  + Can broadcast/multicast
+  - No delivery guarantee (packets can be lost)
+  - No ordering guarantee
+  - Application must handle losses
+
+<strong style="color: #00d4ff;">Solana's choice:</strong> UDP + application-layer reliability
+  - Gossip: retries naturally via repeated pulls
+  - Turbine: uses erasure coding to recover lost shreds
+  - Speed is critical: 400ms block times!
+  </div>
+
+  <h2>2. POSIX Socket API</h2>
+  <p>Sig uses the raw POSIX socket API (same as C). Here's the lifecycle:</p>
+  <pre><code>// 1. CREATE a socket
+const sock = posix.socket(
+    .AF_INET,      // IPv4 address family
+    .SOCK_DGRAM,   // UDP (datagram) socket type
+    0,             // protocol (0 = auto)
+);
+
+// 2. BIND to a local address and port
+const addr = posix.sockaddr.in{
+    .port = posix.htons(8001),    // port in network byte order
+    .addr = 0,                     // 0.0.0.0 = listen on all interfaces
+};
+posix.bind(sock, &addr, @sizeOf(@TypeOf(addr)));
+
+// 3. SEND data to a remote address
+const dest = posix.sockaddr.in{
+    .port = posix.htons(8002),
+    .addr = parseIp("192.168.1.5"),
+};
+_ = posix.sendto(sock, data, 0, &dest, @sizeOf(@TypeOf(dest)));
+
+// 4. RECEIVE data (blocks until packet arrives)
+var from_addr: posix.sockaddr.in = undefined;
+var from_len: u32 = @sizeOf(@TypeOf(from_addr));
+const n = posix.recvfrom(sock, &buffer, 0, &from_addr, &from_len);
+// buffer[0..n] contains the received data
+// from_addr tells us who sent it</code></pre>
+
+  <h2>3. Packet Size: MTU Matters</h2>
+  <p>Every network has a Maximum Transmission Unit (MTU). Packets larger than MTU get fragmented or dropped.</p>
+
+  <pre><code>// Sig's packet size calculation:
+//   IPv6 minimum MTU: 1280 bytes
+//   - IPv6 header:     40 bytes
+//   - UDP header:       8 bytes
+//   = Max payload:   1232 bytes
+
+// From Sig's net/packet.zig:
+pub const Packet = struct {
+    buffer: [1232]u8,    // maximum safe payload size
+    size: u32,           // actual bytes used
+    // ...
+};
+
+// Why 1232 and not bigger?
+// - Must work on ANY network path (IPv6 guarantees 1280 MTU)
+// - Fragmentation causes problems (reassembly, lost fragments)
+// - One packet = one UDP send/receive = one atomic unit</code></pre>
+
+  <h2>4. Network Byte Order (Big-Endian)</h2>
+  <p>Network protocols use big-endian byte order. Your CPU probably uses little-endian. Conversion is required!</p>
+  <pre><code>// Little-endian (x86, ARM): least significant byte first
+// Big-endian (network):     most significant byte first
+//
+// The number 0x1234:
+//   Little-endian memory: [34] [12]  (LE: least significant byte at lowest address)
+//   Big-endian memory:    [12] [34]  (BE: most significant byte at lowest address)
+
+// Conversion functions:
+const port: u16 = 8001;
+const network_port = posix.htons(port);  // host-to-network-short
+// On little-endian: 8001 = 0x1F41 -> 0x411F
+
+// Zig's std.mem has explicit conversion:
+const big = std.mem.nativeToBig(u16, port);
+const native = std.mem.bigToNative(u16, big);</code></pre>
+
+  <h2>5. Sig's Network Architecture</h2>
+  <pre><code>// Sig runs multiple network services on different UDP ports:
+//
+// Port      | Protocol    | Purpose
+// ----------+-------------+----------------------------------
+// 8000      | Gossip      | Pull/Push/Ping/Pong messages
+// 8001      | Turbine     | Shred propagation (Turbine tree)
+// 8002      | Repair      | Request missing shreds
+// 8003      | TPU (QUIC)  | Transaction submission
+// 8004      | RPC (HTTP)  | JSON-RPC API (TCP, not UDP)
+
+// Each service has a dedicated SocketThread:
+pub const SocketThread = struct {
+    socket: UdpSocket,
+    thread: std.Thread,
+
+    // Receiver: reads packets from network into a channel
+    pub fn initReceiver(socket: UdpSocket, channel: *Channel(Packet)) !SocketThread {
+        return .{
+            .socket = socket,
+            .thread = try std.Thread.spawn(.{}, receiveLoop, .{socket, channel}),
+        };
+    }
+
+    fn receiveLoop(socket: UdpSocket, channel: *Channel(Packet)) void {
+        while (!exit) {
+            var packet: Packet = undefined;
+            packet.size = socket.recvfrom(&packet.buffer, ...) catch continue;
+            channel.send(packet);  // pass to processing pipeline
+        }
+    }
+};</code></pre>
+
+  <h2>6. Socket Options</h2>
+  <pre><code>// SO_REUSEPORT: multiple threads can bind to the same port
+// Linux distributes incoming packets across all bound sockets
+posix.setsockopt(sock, .SO_REUSEPORT, &std.mem.toBytes(@as(u32, 1)));
+
+// SO_RCVTIMEO: timeout on recvfrom (don't block forever)
+const timeout = posix.timeval{ .tv_sec = 1, .tv_usec = 0 };
+posix.setsockopt(sock, .SO_RCVTIMEO, std.mem.asBytes(&timeout));
+
+// MSG_NOSIGNAL: on Linux, prevent SIGPIPE on send errors
+_ = posix.sendto(sock, data, MSG_NOSIGNAL, &addr, ...);</code></pre>
+
+  <h2>7. Gossip Protocol Overview</h2>
+  <pre><code>// Sig's gossip pipeline:
+//
+// 1. UDP Socket receives raw bytes
+//       |
+// 2. Deserialize (bincode -> GossipMessage)
+//       |
+// 3. Verify Ed25519 signature (parallel on thread pool)
+//       |
+// 4. Process message:
+//    - PullRequest:  respond with data matching their bloom filter
+//    - PullResponse: merge new data into our GossipTable
+//    - PushMessage:  add new data, forward to active set
+//    - PruneMessage: stop pushing to us (they have enough sources)
+//    - PingMessage:  respond with Pong (prove liveness)
+//    - PongMessage:  record that peer is alive
+//       |
+// 5. Send responses back via UDP
+
+// GossipMessage is a tagged union:
+const GossipMessage = union(enum(u32)) {
+    PullRequest,
+    PullResponse,
+    PushMessage,
+    PruneMessage,
+    PingMessage,
+    PongMessage,
+};</code></pre>
+
+  <!-- CHALLENGE SECTION -->
+  <h2>Challenges</h2>
+  <div class="quiz-section" style="border-color: #7c3aed;">
+    <h3 style="color: #7c3aed;">Challenge: Packet Size Calculator</h3>
+    <p style="color:#c0c8d8;">Calculate if a payload fits in a single UDP packet without fragmentation.</p>
+    <div style="margin:1rem 0;">
+      <p style="color:#e0e6f0;" id="ch1_q"></p>
+      <p style="color:#8892a8;font-size:0.8rem;">Remember: IPv6 MTU=1280, IPv6 header=40, UDP header=8, max payload=1232</p>
+    </div>
+    <div style="display:flex;gap:0.5rem;">
+      <button onclick="ch1_pick(true)" style="background:#0f2922;border:1px solid #10b981;color:#10b981;padding:0.5rem 1.2rem;border-radius:6px;cursor:pointer;font-family:inherit;">Fits (no fragmentation)</button>
+      <button onclick="ch1_pick(false)" style="background:#2a1a1a;border:1px solid #ef4444;color:#ef4444;padding:0.5rem 1.2rem;border-radius:6px;cursor:pointer;font-family:inherit;">Too big (fragments!)</button>
+      <button onclick="ch1_gen()" style="background:#1a2940;border:none;color:#00d4ff;padding:0.5rem 1rem;border-radius:6px;cursor:pointer;font-family:inherit;">Next</button>
+    </div>
+    <div id="ch1_fb" style="margin-top:0.8rem;font-size:0.9rem;min-height:1.5rem;"></div>
+    <div style="color:#8892a8;font-size:0.8rem;margin-top:0.3rem;">Score: <span id="ch1_score">0</span>/<span id="ch1_total">0</span></div>
+  </div>
+
+  <div class="quiz-section" style="border-color: #7c3aed; margin-top:1rem;">
+    <h3 style="color: #7c3aed;">Challenge: Byte Order Conversion</h3>
+    <p style="color:#c0c8d8;">Convert between host (little-endian) and network (big-endian) byte order.</p>
+    <div style="margin:1rem 0;">
+      <p style="color:#e0e6f0;" id="ch2_q"></p>
+    </div>
+    <div style="display:flex;gap:0.5rem;align-items:center;">
+      <input type="text" id="ch2_input" style="background:#1a1f2e;border:1px solid #2a3040;color:#e0e6f0;padding:0.5rem;border-radius:4px;font-family:inherit;width:120px;" placeholder="0xABCD">
+      <button onclick="ch2_check()" style="background:#7c3aed;border:none;color:white;padding:0.5rem 1rem;border-radius:6px;cursor:pointer;font-family:inherit;">Check</button>
+      <button onclick="ch2_gen()" style="background:#1a2940;border:none;color:#00d4ff;padding:0.5rem 1rem;border-radius:6px;cursor:pointer;font-family:inherit;">Next</button>
+    </div>
+    <div id="ch2_fb" style="margin-top:0.8rem;font-size:0.9rem;min-height:1.5rem;"></div>
+  </div>
+
+  <!-- QUIZ -->
+  <h2>Quiz Time!</h2>
+  <div class="quiz-section">
+    <h3>Test Your Understanding</h3>
+
+    <div class="question" id="q1">
+      <p>Q1: Why does Solana use UDP instead of TCP for gossip?</p>
+      <div class="options">
+        <div class="option" onclick="answer(1, this, 'a')">A) Lower latency, no head-of-line blocking; gossip handles lost packets via retries and erasure coding</div>
+        <div class="option" onclick="answer(1, this, 'b')">B) UDP is more secure than TCP</div>
+        <div class="option" onclick="answer(1, this, 'b')">C) TCP doesn't support multicast</div>
+        <div class="option" onclick="answer(1, this, 'b')">D) UDP uses less bandwidth</div>
+      </div>
+      <div class="feedback" id="fb1"></div>
+    </div>
+
+    <div class="question" id="q2">
+      <p>Q2: Why is Sig's packet buffer exactly 1232 bytes?</p>
+      <div class="options">
+        <div class="option" onclick="answer(2, this, 'b')">A) Because 1232 is a power of 2 minus overhead</div>
+        <div class="option" onclick="answer(2, this, 'a')">B) IPv6 minimum MTU (1280) minus IPv6 header (40) minus UDP header (8) = 1232</div>
+        <div class="option" onclick="answer(2, this, 'b')">C) It's the maximum Ethernet frame size</div>
+        <div class="option" onclick="answer(2, this, 'b')">D) Solana transactions are always 1232 bytes</div>
+      </div>
+      <div class="feedback" id="fb2"></div>
+    </div>
+
+    <div class="question" id="q3">
+      <p>Q3: What does <code>SO_REUSEPORT</code> enable?</p>
+      <div class="options">
+        <div class="option" onclick="answer(3, this, 'b')">A) Using a port number below 1024</div>
+        <div class="option" onclick="answer(3, this, 'a')">B) Multiple threads/processes can bind to the same port; kernel distributes packets</div>
+        <div class="option" onclick="answer(3, this, 'b')">C) Reusing a port after the socket is closed without waiting</div>
+        <div class="option" onclick="answer(3, this, 'b')">D) Sending to multiple destinations from one socket</div>
+      </div>
+      <div class="feedback" id="fb3"></div>
+    </div>
+
+    <div class="question" id="q4">
+      <p>Q4: What is network byte order?</p>
+      <div class="options">
+        <div class="option" onclick="answer(4, this, 'a')">A) Big-endian: most significant byte first; required for multi-byte fields in network protocols</div>
+        <div class="option" onclick="answer(4, this, 'b')">B) Little-endian: same as x86 CPUs</div>
+        <div class="option" onclick="answer(4, this, 'b')">C) The order packets arrive over the network</div>
+        <div class="option" onclick="answer(4, this, 'b')">D) Alphabetical ordering of packet fields</div>
+      </div>
+      <div class="feedback" id="fb4"></div>
+    </div>
+
+    <div class="question" id="q5">
+      <p>Q5: In Sig's gossip, what happens when a PullRequest is received?</p>
+      <div class="options">
+        <div class="option" onclick="answer(5, this, 'b')">A) The node sends all its gossip data</div>
+        <div class="option" onclick="answer(5, this, 'a')">B) The node checks its data against the requester's bloom filter and sends only items not in it</div>
+        <div class="option" onclick="answer(5, this, 'b')">C) The node connects to the requester via TCP</div>
+        <div class="option" onclick="answer(5, this, 'b')">D) The node forwards the request to other nodes</div>
+      </div>
+      <div class="feedback" id="fb5"></div>
+    </div>
+  </div>
+
+  <button class="complete-btn" id="completeBtn" onclick="completeModule()">Complete Module & Earn 140 XP</button>
+</div>
+
+<script>
+const TOTAL_QUESTIONS = 5;
+const MODULE_ID = '08';
+const MODULE_XP = 140;
+let answered = {};
+let correctCount = 0;
+
+const EXPLANATIONS = {
+  1: 'UDP has no connection overhead, no head-of-line blocking, and minimal latency. Lost packets are handled at the application layer: gossip retries pulls periodically, and Turbine uses Reed-Solomon erasure coding to recover lost shreds.',
+  2: 'IPv6 guarantees a minimum MTU of 1280 bytes on any link. After subtracting the IPv6 header (40 bytes) and UDP header (8 bytes), the maximum payload that will never be fragmented is 1232 bytes.',
+  3: 'SO_REUSEPORT allows multiple sockets (threads) to bind to the same IP:port. The kernel load-balances incoming packets across all bound sockets, enabling multi-threaded UDP servers without application-layer distribution.',
+  4: 'Network byte order is big-endian (most significant byte at lowest address). Since CPUs may be little-endian or big-endian, multi-byte protocol fields must be converted with htons/ntohs before transmission.',
+  5: 'A PullRequest contains a bloom filter of what the requester already has. The responding node checks each of its items against this filter and only sends items that are "definitely not" in the requester\'s set.',
+};
+
+function answer(qNum, el, correctness) {
+  if (answered[qNum]) return;
+  answered[qNum] = true;
+  const options = el.parentElement.querySelectorAll('.option');
+  options.forEach(o => o.classList.add('disabled'));
+  const fb = document.getElementById('fb' + qNum);
+  if (correctness === 'a') {
+    el.classList.add('correct');
+    fb.className = 'feedback show correct';
+    fb.textContent = 'Correct! ' + EXPLANATIONS[qNum];
+    correctCount++;
+  } else {
+    el.classList.add('wrong');
+    fb.className = 'feedback show wrong';
+    fb.textContent = 'Not quite. ' + EXPLANATIONS[qNum];
+    options.forEach(o => { if (o.onclick.toString().includes("'a'")) o.classList.add('correct'); });
+  }
+  if (Object.keys(answered).length === TOTAL_QUESTIONS) {
+    document.getElementById('completeBtn').classList.add('show');
+  }
+}
+
+function completeModule() {
+  const progress = JSON.parse(localStorage.getItem('sig_course_progress') || '{}');
+  progress[MODULE_ID] = { completed: true, xp: Math.round(MODULE_XP * (correctCount / TOTAL_QUESTIONS)), questionsAnswered: TOTAL_QUESTIONS, correctAnswers: correctCount, timestamp: Date.now() };
+  localStorage.setItem('sig_course_progress', JSON.stringify(progress));
+  window.location.href = 'index.html';
+}
+
+// Challenge 1: Packet size
+let ch1_fits=true,ch1_s=0,ch1_t=0;
+function ch1_gen(){
+  const payloads=[64,128,256,512,1024,1200,1232,1233,1300,1400,1500,2000];
+  const payload=payloads[Math.floor(Math.random()*payloads.length)];
+  ch1_fits=payload<=1232;
+  document.getElementById('ch1_q').textContent=`Payload size: ${payload} bytes. Will it fit in a single IPv6 UDP packet?`;
+  document.getElementById('ch1_fb').textContent='';
+}
+function ch1_pick(v){
+  ch1_t++;
+  if(v===ch1_fits){ch1_s++;document.getElementById('ch1_fb').innerHTML='<span style="color:#10b981">Correct!</span>';}
+  else{document.getElementById('ch1_fb').innerHTML=`<span style="color:#ef4444">Max payload is 1232 bytes (1280-40-8).</span>`;}
+  document.getElementById('ch1_score').textContent=ch1_s;
+  document.getElementById('ch1_total').textContent=ch1_t;
+  setTimeout(ch1_gen,800);
+}
+ch1_gen();
+
+// Challenge 2: Byte order
+let ch2_ans='';
+function ch2_gen(){
+  const val=Math.floor(Math.random()*0xFFFF);
+  const he='0x'+val.toString(16).toUpperCase().padStart(4,'0');
+  const be='0x'+((val>>8)|((val&0xFF)<<8)).toString(16).toUpperCase().padStart(4,'0');
+  const toNet=Math.random()<0.5;
+  if(toNet){document.getElementById('ch2_q').textContent=`Host (LE): ${he} -> Network (BE) = ?`;ch2_ans=be;}
+  else{document.getElementById('ch2_q').textContent=`Network (BE): ${he} -> Host (LE) = ?`;ch2_ans=be;}
+  document.getElementById('ch2_input').value='';
+  document.getElementById('ch2_fb').textContent='';
+}
+function ch2_check(){
+  const v=document.getElementById('ch2_input').value.trim().toUpperCase();
+  if(v===ch2_ans||v===ch2_ans.replace('0X','0x')){document.getElementById('ch2_fb').innerHTML='<span style="color:#10b981">Correct! Swap the bytes.</span>';}
+  else{document.getElementById('ch2_fb').innerHTML=`<span style="color:#ef4444">Answer: ${ch2_ans}. Swap high/low bytes.</span>`;}
+  setTimeout(ch2_gen,1200);
+}
+ch2_gen();
+</script>
+</body>
+</html>

@@ -1,0 +1,421 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Module 13: Assembly - SIMD & Hardware Crypto Instructions</title>
+<style>
+* { margin: 0; padding: 0; box-sizing: border-box; }
+body { font-family: 'JetBrains Mono', 'Fira Code', monospace; background: #0a0e17; color: #e0e6f0; min-height: 100vh; padding: 2rem; line-height: 1.7; }
+.container { max-width: 800px; margin: 0 auto; }
+.nav { display: flex; justify-content: space-between; align-items: center; margin-bottom: 2rem; }
+.nav a { color: #00d4ff; text-decoration: none; font-size: 0.9rem; }
+h1 { font-size: 1.8rem; color: #00d4ff; margin-bottom: 0.3rem; }
+h2 { font-size: 1.3rem; color: #7c3aed; margin: 2rem 0 1rem; border-bottom: 1px solid #2a3040; padding-bottom: 0.5rem; }
+h3 { font-size: 1.1rem; color: #e0e6f0; margin: 1.5rem 0 0.8rem; }
+.module-tag { color: #8892a8; font-size: 0.85rem; margin-bottom: 1.5rem; }
+p { margin-bottom: 1rem; color: #c0c8d8; }
+code { background: #1a1f2e; padding: 0.15rem 0.4rem; border-radius: 4px; font-size: 0.9em; color: #00d4ff; }
+pre { background: #0f1320; border: 1px solid #2a3040; border-radius: 8px; padding: 1.2rem; margin: 1rem 0; overflow-x: auto; font-size: 0.85rem; line-height: 1.5; }
+pre code { background: none; padding: 0; color: #e0e6f0; }
+.sig-note { background: #0f1a2e; border-left: 3px solid #00d4ff; padding: 1rem; margin: 1rem 0; border-radius: 0 8px 8px 0; }
+.sig-note strong { color: #00d4ff; }
+.reg-diagram { background: #0f1320; border: 1px solid #2a3040; border-radius: 8px; padding: 1.2rem; margin: 1rem 0; font-size: 0.8rem; line-height: 1.5; }
+.quiz-section { background: #12172a; border: 1px solid #2a3040; border-radius: 12px; padding: 1.5rem; margin: 2rem 0; }
+.quiz-section h3 { color: #f59e0b; margin-top: 0; }
+.question { margin: 1.5rem 0; }
+.question p { color: #e0e6f0; font-weight: bold; margin-bottom: 0.8rem; }
+.options { display: flex; flex-direction: column; gap: 0.5rem; }
+.option { background: #1a1f2e; border: 1px solid #2a3040; border-radius: 8px; padding: 0.8rem 1rem; cursor: pointer; transition: all 0.2s; }
+.option:hover { border-color: #00d4ff; }
+.option.correct { border-color: #10b981; background: #0f2922; }
+.option.wrong { border-color: #ef4444; background: #2a1a1a; }
+.option.disabled { pointer-events: none; opacity: 0.7; }
+.feedback { margin-top: 0.8rem; padding: 0.8rem; border-radius: 8px; display: none; font-size: 0.9rem; }
+.feedback.show { display: block; }
+.feedback.correct { background: #0f2922; color: #10b981; }
+.feedback.wrong { background: #2a1a1a; color: #ef4444; }
+.complete-btn { background: linear-gradient(135deg, #00d4ff, #7c3aed); border: none; color: white; padding: 1rem 2rem; border-radius: 8px; font-family: inherit; font-size: 1rem; cursor: pointer; margin-top: 2rem; display: none; font-weight: bold; }
+.complete-btn.show { display: inline-block; }
+.xp-badge { display: inline-block; background: #1a2940; color: #f59e0b; padding: 0.2rem 0.6rem; border-radius: 12px; font-size: 0.75rem; margin-left: 0.5rem; }
+</style>
+</head>
+<body>
+<div class="container">
+  <div class="nav">
+    <a href="index.html">< Back to Course</a>
+    <span class="xp-badge">+190 XP</span>
+  </div>
+
+  <h1>Module 13: SIMD & Crypto Instructions</h1>
+  <p class="module-tag">SSE/AVX assembly, SHA-NI, AES-NI, how Zig's @Vector becomes real hardware ops</p>
+
+  <h2>1. SIMD Register Files</h2>
+
+  <div class="reg-diagram">
+<span style="color:#00d4ff;">SSE Registers (128-bit):</span>
+  XMM0  - XMM15    (16 registers x 128 bits)
+  Can hold: 16 x u8, 8 x u16, 4 x u32, 2 x u64, 4 x f32, 2 x f64
+
+<span style="color:#10b981;">AVX Registers (256-bit):</span>
+  YMM0  - YMM15    (same registers, just wider)
+  Can hold: 32 x u8, 16 x u16, 8 x u32, 4 x u64, 8 x f32, 4 x f64
+  <span style="color:#8892a8;">Note: YMM0 lower half IS XMM0</span>
+
+<span style="color:#f59e0b;">AVX-512 Registers (512-bit):</span>
+  ZMM0  - ZMM31    (32 registers x 512 bits)
+  Can hold: 64 x u8, 32 x u16, 16 x u32, 8 x u64
+
+<span style="color:#8892a8;">Size visualization (YMM = 256 bits = 32 bytes):</span>
+  |byte0|byte1|...|byte31|  = one Pubkey fits exactly!
+  </div>
+
+  <h2>2. Key SIMD Instructions (What Zig Generates)</h2>
+
+  <h3>Loading/Storing Data</h3>
+  <pre><code>; MOVDQU - Move Unaligned (works on any address)
+vmovdqu ymm0, [rdi]       ; load 32 bytes from memory into YMM0
+vmovdqu [rsi], ymm0       ; store 32 bytes from YMM0 to memory
+
+; MOVDQA - Move Aligned (requires 16/32-byte aligned address, faster)
+vmovdqa ymm0, [rdi]       ; load 32 aligned bytes (segfault if misaligned!)
+
+; This is why alignment matters for SIMD performance!</code></pre>
+
+  <h3>Byte-Level Comparison (Pubkey.equals)</h3>
+  <pre><code>; VPCMPEQB - Compare packed bytes for equality
+; Each byte lane: result = 0xFF if equal, 0x00 if not
+vpcmpeqb ymm2, ymm0, ymm1
+; ymm0: [0x48, 0x65, 0x6C, 0x6C, 0x6F, ...]  ("Hello...")
+; ymm1: [0x48, 0x65, 0x6C, 0x6C, 0x70, ...]  ("Hellp...")
+; ymm2: [0xFF, 0xFF, 0xFF, 0xFF, 0x00, ...]   (4th byte differs!)
+
+; VPMOVMSKB - Extract the high bit of each byte into an integer
+vpmovmskb eax, ymm2
+; eax: 0b...0000_1111 = 0x0F  (first 4 bytes matched, 5th didn't)
+; If eax == 0xFFFFFFFF, all 32 bytes are equal!
+
+; This is EXACTLY what Zig's @bitCast(@Vector(32,bool)) compiles to!</code></pre>
+
+  <h3>Parallel Arithmetic</h3>
+  <pre><code>; VPADDB/W/D/Q - Packed Add (byte/word/dword/qword)
+vpaddb ymm0, ymm1, ymm2   ; add 32 bytes in parallel
+vpaddq ymm0, ymm1, ymm2   ; add 4 u64s in parallel
+
+; VPXOR - Packed XOR (used in GF(2^8) addition!)
+vpxor  ymm0, ymm1, ymm2   ; XOR 32 bytes in parallel
+;                           ; This is Reed-Solomon addition!
+
+; VPSHUFB - Shuffle bytes (very powerful!)
+vpshufb ymm0, ymm1, ymm2  ; rearrange bytes according to index vector
+;                           ; Used for table lookups in GF multiplication</code></pre>
+
+  <h2>3. SHA-NI: Hardware SHA-256</h2>
+  <p>Intel's SHA extensions add dedicated instructions for SHA-256. Sig <strong>requires</strong> these:</p>
+
+  <pre><code>; SHA-256 hardware instructions:
+; SHA256RNDS2 - Two rounds of SHA-256
+; SHA256MSG1  - Partial message schedule
+; SHA256MSG2  - Complete message schedule
+
+; One SHA-256 block (64 bytes) with SHA-NI (~30 instructions total):
+sha256rnds2 xmm1, xmm2         ; 2 rounds at once
+sha256msg1  xmm3, xmm4         ; message schedule
+sha256msg2  xmm3, xmm5         ; message schedule
+; ... (repeat for all 64 rounds in groups of 2)
+
+; Without SHA-NI: same work takes ~300+ regular instructions!
+; SHA-NI throughput: ~3-4 cycles per byte
+; Software SHA-256: ~15+ cycles per byte
+; That's 4-5x speedup!
+
+; For Sig's PoH (millions of sequential hashes):
+; SHA-NI: ~150ns per hash (2.4M hashes/sec)
+; Software: ~600ns per hash (600K hashes/sec)
+; This makes or breaks validator performance.</code></pre>
+
+  <div class="sig-note">
+    <strong>Why Sig enforces SHA-NI at compile time:</strong>
+    <p>The PoH leader must hash as fast as physically possible. Without SHA-NI, a validator literally cannot keep up with the network's tick rate. That's why Sig has a comptime check and will refuse to compile without it.</p>
+  </div>
+
+  <h2>4. AES-NI: Hardware AES (Used for Hashing!)</h2>
+  <pre><code>; AES-NI instructions:
+; AESENC     - One round of AES encryption
+; AESENCLAST - Final round of AES encryption
+; AESDEC     - One round of AES decryption
+
+; Sig's gxhash for Pubkey (the hash() function):
+; Uses AES rounds NOT for encryption, but as a fast mixer!
+
+; Step 1: Create state from seed
+movq     xmm0, [seed]       ; load 64-bit seed
+punpcklqdq xmm0, xmm0      ; duplicate to 128-bit: [seed, seed]
+
+; Step 2: Mix in first 16 bytes of pubkey
+movdqu   xmm1, [pubkey]     ; load bytes 0-15
+aesenc   xmm0, xmm2         ; AES round (mixes state with key0)
+aesenclast xmm0, xmm1       ; AES final round XORs with pubkey data
+
+; Step 3: Mix in second 16 bytes
+movdqu   xmm1, [pubkey+16]  ; load bytes 16-31
+aesenc   xmm0, xmm2         ; another AES round
+aesenclast xmm0, xmm1       ; mix in second half
+
+; Step 4: Finalize (three more rounds for mixing)
+aesenc   xmm0, xmm2         ; round
+aesenc   xmm0, xmm3         ; round
+aesenclast xmm0, xmm4       ; final round
+
+; Step 5: Extract 64-bit hash
+movq     rax, xmm0          ; take lower 64 bits as hash
+
+; Total: ~10 instructions, ~10 cycles for a 32-byte hash!
+; Compare: FNV hash on 32 bytes = ~32 iterations of XOR+MUL = ~64 cycles</code></pre>
+
+  <h2>5. How Zig @Vector Maps to Real Instructions</h2>
+  <pre><code>// Zig code:
+const a: @Vector(32, u8) = buffer.*;
+const b: @Vector(32, u8) = other.*;
+const eq = @reduce(.And, a == b);
+
+// Compiler output (AVX2):
+vmovdqu  ymm0, [rdi]           ; @Vector load
+vmovdqu  ymm1, [rsi]           ; @Vector load
+vpcmpeqb ymm0, ymm0, ymm1     ; a == b (per-byte)
+vpmovmskb eax, ymm0            ; @bitCast to integer
+cmp      eax, -1               ; @reduce(.And, ...) = check all 1s
+sete     al                    ; set result byte
+ret
+
+// Another example - @Vector addition:
+const sum: @Vector(4, u64) = a + b;
+// Compiles to:
+vpaddq   ymm0, ymm1, ymm2     ; add 4 u64s in parallel (one instruction!)
+
+// @ctz on a SIMD comparison result:
+const mask: u32 = @bitCast(a != b);
+const first = @ctz(mask);
+// Compiles to:
+vpcmpeqb ymm0, ymm0, ymm1     ; compare
+vpmovmskb eax, ymm0            ; extract mask
+not      eax                   ; invert (we want "not equal" positions)
+tzcnt    eax, eax              ; count trailing zeros = first diff position</code></pre>
+
+  <h2>6. Cache-Aware SIMD: Why Alignment Still Matters</h2>
+  <pre><code>; Cache line = 64 bytes on modern CPUs
+; A 32-byte SIMD load that CROSSES a cache line boundary:
+;   [--- Cache Line A ---][--- Cache Line B ---]
+;              [====== 32-byte load ======]
+;              ^ crosses boundary! Two cache line fetches needed!
+
+; Aligned load (all within one cache line):
+;   [--- Cache Line A ---]
+;   [====== 32-byte load ======]   <- fits in one fetch!
+
+; This is why Sig aligns important data structures:
+; - Pubkeys in arrays should be 32-byte aligned
+; - BufferPool frames are page-aligned (4096 bytes)
+; - Channel slots should fit within cache lines
+
+; VMOVDQA (aligned) will SEGFAULT on misaligned address
+; VMOVDQU (unaligned) works but may be slower on older CPUs
+; Modern CPUs: VMOVDQU is same speed IF data is naturally aligned</code></pre>
+
+  <h2>7. The Full Picture: One Gossip Packet Processing</h2>
+  <pre><code>; What happens when a gossip packet arrives (in x86-64):
+;
+; 1. SYSCALL (recvfrom) - kernel delivers packet to user buffer
+;    syscall              ; 100+ cycles (context switch)
+;
+; 2. Deserialize packet header
+;    mov  eax, [rdi]     ; read 4-byte message type
+;    cmp  eax, 3         ; is it a PushMessage?
+;    jne  .other         ; branch to correct handler
+;
+; 3. Verify Ed25519 signature (the expensive part)
+;    ; ~3000 cycles of elliptic curve math
+;    ; Multiple SIMD operations for field arithmetic
+;
+; 4. Check pubkey against GossipTable (AES-NI hash)
+;    vmovdqu xmm0, [packet + sig_offset]    ; load pubkey first 16 bytes
+;    aesenc  xmm1, xmm0                     ; gxhash step
+;    vmovdqu xmm0, [packet + sig_offset+16] ; load pubkey last 16 bytes
+;    aesenclast xmm1, xmm0                  ; gxhash finalize
+;    movq    rax, xmm1                      ; 64-bit hash for table lookup
+;
+; 5. Bloom filter check (FNV hash + bit test)
+;    ; FNV hash loop over pubkey bytes
+;    bt  [bloom_bits], rax                  ; test bit in bloom filter
+;    jnc .definitely_new                    ; bit not set = new data
+;
+; 6. Insert into table (requires Mux lock)
+;    lock cmpxchg [mutex], rax             ; acquire mutex
+;    ; ... insert data ...
+;    mov  [mutex], 0                        ; release mutex</code></pre>
+
+  <!-- CHALLENGE SECTION -->
+  <h2>Challenges</h2>
+  <div class="quiz-section" style="border-color: #7c3aed;">
+    <h3 style="color: #7c3aed;">Challenge: SIMD Instruction Matcher</h3>
+    <p style="color:#c0c8d8;">Match the Zig SIMD operation to the correct x86 instruction it compiles to.</p>
+    <div style="margin:1rem 0;">
+      <pre style="background:#0f1320;border:1px solid #2a3040;border-radius:6px;padding:0.8rem;font-size:0.85rem;"><code id="ch1_zig"></code></pre>
+      <p style="color:#8892a8;margin-top:0.3rem;">What instruction does this compile to?</p>
+    </div>
+    <div style="display:flex;gap:0.5rem;flex-wrap:wrap;" id="ch1_opts"></div>
+    <div id="ch1_fb" style="margin-top:0.8rem;font-size:0.9rem;min-height:1.5rem;"></div>
+    <button onclick="ch1_gen()" style="background:#1a2940;border:none;color:#00d4ff;padding:0.5rem 1rem;border-radius:6px;cursor:pointer;font-family:inherit;margin-top:0.5rem;">Next</button>
+    <div style="color:#8892a8;font-size:0.8rem;margin-top:0.3rem;">Score: <span id="ch1_score">0</span>/<span id="ch1_total">0</span></div>
+  </div>
+
+  <!-- QUIZ -->
+  <h2>Quiz Time!</h2>
+  <div class="quiz-section">
+    <h3>Test Your Understanding</h3>
+
+    <div class="question" id="q1">
+      <p>Q1: What does <code>vpcmpeqb ymm0, ymm1, ymm2</code> do?</p>
+      <div class="options">
+        <div class="option" onclick="answer(1, this, 'a')">A) Compares 32 byte pairs; each result lane is 0xFF if equal, 0x00 if not</div>
+        <div class="option" onclick="answer(1, this, 'b')">B) Checks if two registers are completely equal</div>
+        <div class="option" onclick="answer(1, this, 'b')">C) Copies YMM2 into YMM0 if YMM1 equals it</div>
+        <div class="option" onclick="answer(1, this, 'b')">D) Counts equal bytes between two vectors</div>
+      </div>
+      <div class="feedback" id="fb1"></div>
+    </div>
+
+    <div class="question" id="q2">
+      <p>Q2: Why does Sig use AES-NI for Pubkey hashing instead of a cryptographic hash?</p>
+      <div class="options">
+        <div class="option" onclick="answer(2, this, 'a')">A) AES rounds are 1-cycle with great mixing; crypto hashes are overkill for hash map keys where security isn't needed</div>
+        <div class="option" onclick="answer(2, this, 'b')">B) AES-NI is more secure</div>
+        <div class="option" onclick="answer(2, this, 'b')">C) Zig can only call AES-NI instructions</div>
+        <div class="option" onclick="answer(2, this, 'b')">D) SHA-256 doesn't work on 32-byte inputs</div>
+      </div>
+      <div class="feedback" id="fb2"></div>
+    </div>
+
+    <div class="question" id="q3">
+      <p>Q3: What does <code>vpmovmskb eax, ymm0</code> produce?</p>
+      <div class="options">
+        <div class="option" onclick="answer(3, this, 'b')">A) The sum of all bytes in YMM0</div>
+        <div class="option" onclick="answer(3, this, 'a')">B) A 32-bit integer where each bit is the high bit of each byte in YMM0</div>
+        <div class="option" onclick="answer(3, this, 'b')">C) A count of non-zero bytes</div>
+        <div class="option" onclick="answer(3, this, 'b')">D) The first non-zero byte value</div>
+      </div>
+      <div class="feedback" id="fb3"></div>
+    </div>
+
+    <div class="question" id="q4">
+      <p>Q4: How much faster is SHA-NI compared to software SHA-256?</p>
+      <div class="options">
+        <div class="option" onclick="answer(4, this, 'b')">A) About 2x</div>
+        <div class="option" onclick="answer(4, this, 'a')">B) About 4-5x (3-4 cycles/byte vs 15+ cycles/byte)</div>
+        <div class="option" onclick="answer(4, this, 'b')">C) About 10-20x</div>
+        <div class="option" onclick="answer(4, this, 'b')">D) They're the same speed</div>
+      </div>
+      <div class="feedback" id="fb4"></div>
+    </div>
+
+    <div class="question" id="q5">
+      <p>Q5: What happens if you use <code>vmovdqa</code> (aligned load) on a misaligned address?</p>
+      <div class="options">
+        <div class="option" onclick="answer(5, this, 'b')">A) It works but slower</div>
+        <div class="option" onclick="answer(5, this, 'a')">B) CPU raises a General Protection Fault (crash/segfault)</div>
+        <div class="option" onclick="answer(5, this, 'b')">C) It silently loads wrong data</div>
+        <div class="option" onclick="answer(5, this, 'b')">D) The CPU automatically aligns the address</div>
+      </div>
+      <div class="feedback" id="fb5"></div>
+    </div>
+
+    <div class="question" id="q6">
+      <p>Q6: In the Reed-Solomon GF(2^8) multiplication, which SIMD instruction implements the addition step?</p>
+      <div class="options">
+        <div class="option" onclick="answer(6, this, 'b')">A) VPADDB (packed byte add)</div>
+        <div class="option" onclick="answer(6, this, 'a')">B) VPXOR (packed XOR) - because GF(2^8) addition IS XOR</div>
+        <div class="option" onclick="answer(6, this, 'b')">C) VPMULLW (packed multiply low)</div>
+        <div class="option" onclick="answer(6, this, 'b')">D) VPAND (packed AND)</div>
+      </div>
+      <div class="feedback" id="fb6"></div>
+    </div>
+  </div>
+
+  <button class="complete-btn" id="completeBtn" onclick="completeModule()">Complete Module & Earn 190 XP</button>
+</div>
+
+<script>
+const TOTAL_QUESTIONS = 6;
+const MODULE_ID = '13';
+const MODULE_XP = 190;
+let answered = {};
+let correctCount = 0;
+
+const EXPLANATIONS = {
+  1: 'VPCMPEQB compares corresponding bytes in two 256-bit registers. Each byte-sized lane independently produces 0xFF (all ones) if the bytes are equal, or 0x00 if they differ. This is the hardware instruction behind Zig\'s @Vector(32,u8) == comparison.',
+  2: 'For hash map key hashing, you need speed and distribution but NOT cryptographic security. AES rounds provide excellent bit mixing (they were designed for it) in just 1 clock cycle per round. SHA-256 is 10-50x slower and its security guarantees are unnecessary here.',
+  3: 'VPMOVMSKB extracts bit 7 (the most significant bit) from each of the 32 bytes in a YMM register and packs them into bits 0-31 of a general purpose register. After VPCMPEQB, equal bytes are 0xFF (bit 7 = 1) and unequal bytes are 0x00 (bit 7 = 0).',
+  4: 'SHA-NI dedicated instructions process 2 SHA-256 rounds simultaneously with specialized hardware. This achieves ~3-4 cycles per byte versus ~15+ for software implementations using general purpose instructions.',
+  5: 'VMOVDQA (Aligned) requires the memory address to be aligned to 16 bytes (XMM) or 32 bytes (YMM). If not aligned, the CPU raises a #GP (General Protection) exception, which the OS delivers as a SIGSEGV/segfault.',
+  6: 'In GF(2^8), addition is defined as XOR (because the field is built on polynomials over GF(2) where 1+1=0). So when Reed-Solomon needs to add bytes together, VPXOR does all 32 byte-additions in a single cycle.',
+};
+
+function answer(qNum, el, correctness) {
+  if (answered[qNum]) return;
+  answered[qNum] = true;
+  const options = el.parentElement.querySelectorAll('.option');
+  options.forEach(o => o.classList.add('disabled'));
+  const fb = document.getElementById('fb' + qNum);
+  if (correctness === 'a') {
+    el.classList.add('correct');
+    fb.className = 'feedback show correct';
+    fb.textContent = 'Correct! ' + EXPLANATIONS[qNum];
+    correctCount++;
+  } else {
+    el.classList.add('wrong');
+    fb.className = 'feedback show wrong';
+    fb.textContent = 'Not quite. ' + EXPLANATIONS[qNum];
+    options.forEach(o => { if (o.onclick.toString().includes("'a'")) o.classList.add('correct'); });
+  }
+  if (Object.keys(answered).length === TOTAL_QUESTIONS) {
+    document.getElementById('completeBtn').classList.add('show');
+  }
+}
+
+function completeModule() {
+  const progress = JSON.parse(localStorage.getItem('sig_course_progress') || '{}');
+  progress[MODULE_ID] = { completed: true, xp: Math.round(MODULE_XP * (correctCount / TOTAL_QUESTIONS)), questionsAnswered: TOTAL_QUESTIONS, correctAnswers: correctCount, timestamp: Date.now() };
+  localStorage.setItem('sig_course_progress', JSON.stringify(progress));
+  window.location.href = 'index.html';
+}
+// Challenge: SIMD instruction matcher
+const ch1_items=[
+  {zig:'const eq = (a == b); // @Vector(32,u8)',ans:'vpcmpeqb',opts:['vpcmpeqb','vpaddb','vpxor','vmovdqu']},
+  {zig:'const mask: u32 = @bitCast(eq);',ans:'vpmovmskb',opts:['vpmovmskb','vmovdqu','vpcmpeqb','vpand']},
+  {zig:'const sum = a + b; // @Vector(4,u64)',ans:'vpaddq',opts:['vpaddq','vpaddb','vpxor','imul']},
+  {zig:'const x = a ^ b; // @Vector(32,u8)',ans:'vpxor',opts:['vpxor','vpcmpeqb','vpaddb','vpand']},
+  {zig:'const v: @Vector(32,u8) = buffer.*;',ans:'vmovdqu',opts:['vmovdqu','vpcmpeqb','vpxor','vmovdqa']},
+  {zig:'// AES round for gxhash\nstate.encrypt(key)',ans:'aesenc',opts:['aesenc','sha256rnds2','vpxor','vmulps']},
+  {zig:'// SHA-256 two rounds\nsha_round(state, msg)',ans:'sha256rnds2',opts:['sha256rnds2','aesenc','vpcmpeqb','vpaddq']},
+];
+let ch1_s=0,ch1_t=0,ch1_done=false,ch1_cur='';
+function ch1_gen(){
+  ch1_done=false;
+  const item=ch1_items[Math.floor(Math.random()*ch1_items.length)];
+  ch1_cur=item.ans;
+  document.getElementById('ch1_zig').textContent=item.zig;
+  const shuffled=[...item.opts].sort(()=>Math.random()-0.5);
+  document.getElementById('ch1_opts').innerHTML=shuffled.map(o=>`<button onclick="ch1_pick('${o}')" style="background:#1a1f2e;border:1px solid #2a3040;color:#e0e6f0;padding:0.4rem 0.8rem;border-radius:6px;cursor:pointer;font-family:inherit;font-size:0.82rem;">${o}</button>`).join('');
+  document.getElementById('ch1_fb').textContent='';
+}
+function ch1_pick(v){
+  if(ch1_done)return;ch1_done=true;ch1_t++;
+  if(v===ch1_cur){ch1_s++;document.getElementById('ch1_fb').innerHTML='<span style="color:#10b981">Correct! You know your SIMD instructions.</span>';}
+  else{document.getElementById('ch1_fb').innerHTML=`<span style="color:#ef4444">Answer: ${ch1_cur}</span>`;}
+  document.getElementById('ch1_score').textContent=ch1_s;
+  document.getElementById('ch1_total').textContent=ch1_t;
+}
+ch1_gen();
+</script>
+</body>
+</html>

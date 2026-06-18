@@ -1,0 +1,395 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Module 03: Allocators - Low-Level Fundamentals</title>
+<style>
+* { margin: 0; padding: 0; box-sizing: border-box; }
+body { font-family: 'JetBrains Mono', 'Fira Code', monospace; background: #0a0e17; color: #e0e6f0; min-height: 100vh; padding: 2rem; line-height: 1.7; }
+.container { max-width: 800px; margin: 0 auto; }
+.nav { display: flex; justify-content: space-between; align-items: center; margin-bottom: 2rem; }
+.nav a { color: #00d4ff; text-decoration: none; font-size: 0.9rem; }
+h1 { font-size: 1.8rem; color: #00d4ff; margin-bottom: 0.3rem; }
+h2 { font-size: 1.3rem; color: #7c3aed; margin: 2rem 0 1rem; border-bottom: 1px solid #2a3040; padding-bottom: 0.5rem; }
+h3 { font-size: 1.1rem; color: #e0e6f0; margin: 1.5rem 0 0.8rem; }
+.module-tag { color: #8892a8; font-size: 0.85rem; margin-bottom: 1.5rem; }
+p { margin-bottom: 1rem; color: #c0c8d8; }
+code { background: #1a1f2e; padding: 0.15rem 0.4rem; border-radius: 4px; font-size: 0.9em; color: #00d4ff; }
+pre { background: #0f1320; border: 1px solid #2a3040; border-radius: 8px; padding: 1.2rem; margin: 1rem 0; overflow-x: auto; font-size: 0.85rem; line-height: 1.5; }
+pre code { background: none; padding: 0; color: #e0e6f0; }
+.sig-note { background: #0f1a2e; border-left: 3px solid #00d4ff; padding: 1rem; margin: 1rem 0; border-radius: 0 8px 8px 0; }
+.sig-note strong { color: #00d4ff; }
+.warn-note { background: #1a1a0f; border-left: 3px solid #f59e0b; padding: 1rem; margin: 1rem 0; border-radius: 0 8px 8px 0; }
+.warn-note strong { color: #f59e0b; }
+.quiz-section { background: #12172a; border: 1px solid #2a3040; border-radius: 12px; padding: 1.5rem; margin: 2rem 0; }
+.quiz-section h3 { color: #f59e0b; margin-top: 0; }
+.question { margin: 1.5rem 0; }
+.question p { color: #e0e6f0; font-weight: bold; margin-bottom: 0.8rem; }
+.options { display: flex; flex-direction: column; gap: 0.5rem; }
+.option { background: #1a1f2e; border: 1px solid #2a3040; border-radius: 8px; padding: 0.8rem 1rem; cursor: pointer; transition: all 0.2s; }
+.option:hover { border-color: #00d4ff; }
+.option.correct { border-color: #10b981; background: #0f2922; }
+.option.wrong { border-color: #ef4444; background: #2a1a1a; }
+.option.disabled { pointer-events: none; opacity: 0.7; }
+.feedback { margin-top: 0.8rem; padding: 0.8rem; border-radius: 8px; display: none; font-size: 0.9rem; }
+.feedback.show { display: block; }
+.feedback.correct { background: #0f2922; color: #10b981; }
+.feedback.wrong { background: #2a1a1a; color: #ef4444; }
+.complete-btn { background: linear-gradient(135deg, #00d4ff, #7c3aed); border: none; color: white; padding: 1rem 2rem; border-radius: 8px; font-family: inherit; font-size: 1rem; cursor: pointer; margin-top: 2rem; display: none; font-weight: bold; }
+.complete-btn.show { display: inline-block; }
+.xp-badge { display: inline-block; background: #1a2940; color: #f59e0b; padding: 0.2rem 0.6rem; border-radius: 12px; font-size: 0.75rem; margin-left: 0.5rem; }
+</style>
+</head>
+<body>
+<div class="container">
+  <div class="nav">
+    <a href="index.html">< Back to Course</a>
+    <span class="xp-badge">+120 XP</span>
+  </div>
+
+  <h1>Module 03: Allocators</h1>
+  <p class="module-tag">Explicit allocation, arena allocators, errdefer patterns, custom allocators</p>
+
+  <h2>1. Why Explicit Allocators?</h2>
+  <p>In languages like C, you call <code>malloc()</code> from a global heap. In Zig (and Sig), every function that allocates memory takes an <code>Allocator</code> parameter. Why?</p>
+  <ul style="margin: 1rem 0 1rem 2rem; color: #c0c8d8;">
+    <li><strong>Testability:</strong> Tests can use tracking allocators that detect leaks</li>
+    <li><strong>Performance:</strong> Different allocation strategies for different workloads</li>
+    <li><strong>Clarity:</strong> You can see which functions allocate just by reading their signature</li>
+    <li><strong>No hidden state:</strong> No global mutable state, better for concurrency</li>
+  </ul>
+
+  <pre><code>// Every function that allocates states it clearly:
+pub fn init(allocator: std.mem.Allocator, n_bits: u64) !Bloom {
+    // allocator is explicit - caller decides WHERE memory comes from
+    return .{
+        .bits = try DynamicArrayBitSet(u64).initEmpty(allocator, n_bits),
+        .keys = ArrayList(u64).init(allocator),
+    };
+}
+
+// Compare to C: malloc() uses a hidden global heap
+// Compare to Rust: Box::new() uses the global allocator implicitly</code></pre>
+
+  <h2>2. The Allocator Interface</h2>
+  <p>Zig's <code>std.mem.Allocator</code> is a simple interface with just a few operations:</p>
+  <pre><code>const Allocator = std.mem.Allocator;
+
+// Create a single item
+const node = try allocator.create(Node);   // like malloc(sizeof(Node))
+defer allocator.destroy(node);             // like free(node)
+
+// Create a slice (multiple items)
+const buf = try allocator.alloc(u8, 1024); // like malloc(1024)
+defer allocator.free(buf);                 // like free(buf)
+
+// Resize (like realloc)
+buf = try allocator.realloc(buf, 2048);
+
+// Aligned allocation (for SIMD, page alignment)
+const aligned = try allocator.alignedAlloc(u8, 4096, size);</code></pre>
+
+  <h2>3. Types of Allocators in Sig</h2>
+
+  <h3>General Purpose Allocator (GPA)</h3>
+  <pre><code>// Detects double-free, use-after-free, leaks in debug mode
+var gpa = std.heap.GeneralPurposeAllocator(.{}){};
+defer {
+    const check = gpa.deinit();
+    if (check == .leak) @panic("memory leak detected!");
+}
+const allocator = gpa.allocator();</code></pre>
+
+  <h3>Arena Allocator (Bulk Free)</h3>
+  <pre><code>// Allocates fast, frees EVERYTHING at once
+// Perfect for: "allocate a bunch of temp stuff, then throw it all away"
+var arena = std.heap.ArenaAllocator.init(backing_allocator);
+defer arena.deinit();  // frees ALL arena allocations at once
+
+const arena_alloc = arena.allocator();
+// Many allocations... no individual frees needed!
+const a = try arena_alloc.alloc(u8, 100);
+const b = try arena_alloc.alloc(u8, 200);
+const c = try arena_alloc.create(Node);
+// arena.deinit() frees a, b, c all at once</code></pre>
+
+  <div class="sig-note">
+    <strong>Sig's Reed-Solomon uses Arena:</strong>
+    <p>When reconstructing erasure-coded shreds, many temporary matrices and vectors are allocated. An arena allocator lets them all be freed in one shot after reconstruction completes.</p>
+  </div>
+
+  <pre><code>// From src/ledger/reed_solomon.zig
+pub fn reconstruct(self: *const ReedSolomon, allocator: Allocator, ...) !void {
+    // Temporary arena for all reconstruction work
+    var arena = std.heap.ArenaAllocator.init(allocator);
+    defer arena.deinit();  // bulk-free everything
+    const arena_allocator = arena.allocator();
+
+    // Many temp allocations happen here...
+    const sub_matrix = try Matrix.init(arena_allocator, ...);
+    const decode_matrix = try sub_matrix.invert(arena_allocator);
+    // No need to individually free sub_matrix or decode_matrix!
+}</code></pre>
+
+  <h3>Fixed Buffer Allocator</h3>
+  <pre><code>// Allocates from a fixed-size buffer - zero syscalls!
+var buf: [4096]u8 = undefined;
+var fba = std.heap.FixedBufferAllocator.init(&buf);
+const allocator = fba.allocator();
+// All allocations come from buf - never calls OS</code></pre>
+
+  <h3>Page Allocator (Direct from OS)</h3>
+  <pre><code>// Goes directly to the OS for whole pages
+const allocator = std.heap.page_allocator;
+// Each alloc/free is a mmap/munmap syscall - expensive but simple</code></pre>
+
+  <h2>4. The errdefer Pattern</h2>
+  <p>The most important pattern in Zig for correct memory management. It guarantees cleanup on error paths.</p>
+
+  <div class="warn-note">
+    <strong>The Problem:</strong> If a function allocates memory and then encounters an error, the memory leaks unless you clean it up on the error path.
+  </div>
+
+  <pre><code>// BAD: memory leak on error!
+fn initBad(allocator: Allocator) !MyStruct {
+    const a = try allocator.alloc(u8, 100);
+    const b = try allocator.alloc(u8, 200); // if THIS fails, 'a' leaks!
+    return MyStruct{ .a = a, .b = b };
+}
+
+// GOOD: errdefer cleans up on error
+fn initGood(allocator: Allocator) !MyStruct {
+    const a = try allocator.alloc(u8, 100);
+    errdefer allocator.free(a);  // only runs if function returns error
+
+    const b = try allocator.alloc(u8, 200); // if this fails, 'a' is freed
+    errdefer allocator.free(b);
+
+    return MyStruct{ .a = a, .b = b };
+    // if we reach here, errdefers DON'T run (success path)
+}</code></pre>
+
+  <p>Real Sig example from the Channel:</p>
+  <pre><code>// From src/sync/channel.zig
+pub fn init(allocator: Allocator) !Self {
+    const block = try Buffer.create(allocator);
+    errdefer allocator.destroy(block);  // cleanup if anything below fails
+
+    return Self{
+        .head = .{ .index = Atomic(usize).init(0), .block = Atomic(?*Buffer).init(block) },
+        .tail = .{ .index = Atomic(usize).init(0), .block = Atomic(?*Buffer).init(block) },
+        .allocator = allocator,
+    };
+}</code></pre>
+
+  <h2>5. defer vs errdefer</h2>
+  <pre><code>fn example() !void {
+    const resource = try acquire();
+
+    // defer: ALWAYS runs when scope exits (success OR error)
+    defer release(resource);
+
+    // errdefer: ONLY runs when function returns an error
+    errdefer cleanup(resource);
+
+    try riskyOperation();  // if this fails, both defer AND errdefer run
+    return;               // if we get here, only defer runs
+}</code></pre>
+
+  <h2>6. Tracking Allocators (Observability)</h2>
+  <p>Sig wraps allocators to track memory usage via Prometheus metrics:</p>
+  <pre><code>// From src/trace/gauge_allocator.zig
+// Wraps any allocator to count bytes allocated
+pub fn GaugeAllocator(comptime scope: []const u8) type {
+    return struct {
+        backing: Allocator,
+        gauge: *Gauge,
+
+        pub fn allocator(self: *@This()) Allocator {
+            return .{ .ptr = self, .vtable = &vtable };
+        }
+
+        fn alloc(self: *@This(), len: usize, ...) ![]u8 {
+            const result = try self.backing.alloc(len, ...);
+            self.gauge.add(len);  // track allocation
+            return result;
+        }
+
+        fn free(self: *@This(), buf: []u8, ...) void {
+            self.gauge.sub(buf.len);  // track deallocation
+            self.backing.free(buf, ...);
+        }
+    };
+}</code></pre>
+
+  <!-- CHALLENGE SECTION -->
+  <h2>Challenges</h2>
+  <div class="quiz-section" style="border-color: #7c3aed;">
+    <h3 style="color: #7c3aed;">Challenge: Spot the Memory Bug</h3>
+    <p style="color:#c0c8d8;">Each code snippet has a memory bug. Identify it!</p>
+    <div style="margin:1rem 0;">
+      <pre style="background:#0f1320;border:1px solid #2a3040;border-radius:6px;padding:0.8rem;font-size:0.8rem;line-height:1.5;"><code id="ch1_code"></code></pre>
+    </div>
+    <div class="options" id="ch1_opts"></div>
+    <div id="ch1_fb" style="margin-top:0.8rem;font-size:0.9rem;min-height:1.5rem;"></div>
+    <div style="display:flex;gap:0.5rem;margin-top:0.8rem;">
+      <button onclick="ch1_next()" style="background:#1a2940;border:none;color:#00d4ff;padding:0.5rem 1rem;border-radius:6px;cursor:pointer;font-family:inherit;">Next Bug</button>
+    </div>
+    <div style="color:#8892a8;font-size:0.8rem;margin-top:0.3rem;">Found: <span id="ch1_score">0</span>/<span id="ch1_total">0</span></div>
+  </div>
+
+  <!-- QUIZ -->
+  <h2>Quiz Time!</h2>
+  <div class="quiz-section">
+    <h3>Test Your Understanding</h3>
+
+    <div class="question" id="q1">
+      <p>Q1: Why does Zig pass allocators explicitly instead of using a global allocator?</p>
+      <div class="options">
+        <div class="option" onclick="answer(1, this, 'a')">A) Testability, performance tuning, clarity about which functions allocate, no hidden state</div>
+        <div class="option" onclick="answer(1, this, 'b')">B) Because Zig doesn't support global variables</div>
+        <div class="option" onclick="answer(1, this, 'b')">C) To make the code more verbose as a safety measure</div>
+        <div class="option" onclick="answer(1, this, 'b')">D) Because the OS requires it</div>
+      </div>
+      <div class="feedback" id="fb1"></div>
+    </div>
+
+    <div class="question" id="q2">
+      <p>Q2: When should you use an Arena allocator?</p>
+      <div class="options">
+        <div class="option" onclick="answer(2, this, 'b')">A) When you need to free individual items at different times</div>
+        <div class="option" onclick="answer(2, this, 'a')">B) When you allocate many temporary items and free them all at once</div>
+        <div class="option" onclick="answer(2, this, 'b')">C) When you need aligned memory</div>
+        <div class="option" onclick="answer(2, this, 'b')">D) Only in test code</div>
+      </div>
+      <div class="feedback" id="fb2"></div>
+    </div>
+
+    <div class="question" id="q3">
+      <p>Q3: What does <code>errdefer</code> do?</p>
+      <div class="options">
+        <div class="option" onclick="answer(3, this, 'b')">A) Always executes when leaving scope</div>
+        <div class="option" onclick="answer(3, this, 'b')">B) Executes before the error is returned</div>
+        <div class="option" onclick="answer(3, this, 'a')">C) Executes ONLY when the function returns an error, not on success</div>
+        <div class="option" onclick="answer(3, this, 'b')">D) Prevents errors from being returned</div>
+      </div>
+      <div class="feedback" id="fb3"></div>
+    </div>
+
+    <div class="question" id="q4">
+      <p>Q4: In this code, what happens if alloc(200) fails?</p>
+      <pre><code>const a = try allocator.alloc(u8, 100);
+errdefer allocator.free(a);
+const b = try allocator.alloc(u8, 200);</code></pre>
+      <div class="options">
+        <div class="option" onclick="answer(4, this, 'a')">A) 'a' is freed by errdefer, no memory leak</div>
+        <div class="option" onclick="answer(4, this, 'b')">B) 'a' leaks because errdefer only runs at function end</div>
+        <div class="option" onclick="answer(4, this, 'b')">C) Both 'a' and 'b' are freed</div>
+        <div class="option" onclick="answer(4, this, 'b')">D) The program crashes</div>
+      </div>
+      <div class="feedback" id="fb4"></div>
+    </div>
+
+    <div class="question" id="q5">
+      <p>Q5: Why does Sig use a GaugeAllocator wrapper?</p>
+      <div class="options">
+        <div class="option" onclick="answer(5, this, 'b')">A) To prevent memory leaks</div>
+        <div class="option" onclick="answer(5, this, 'b')">B) To make allocations faster</div>
+        <div class="option" onclick="answer(5, this, 'a')">C) To track memory usage via Prometheus metrics for observability</div>
+        <div class="option" onclick="answer(5, this, 'b')">D) To limit maximum memory usage</div>
+      </div>
+      <div class="feedback" id="fb5"></div>
+    </div>
+
+    <div class="question" id="q6">
+      <p>Q6: What is the advantage of FixedBufferAllocator?</p>
+      <div class="options">
+        <div class="option" onclick="answer(6, this, 'a')">A) Zero syscalls - all memory comes from a pre-existing buffer</div>
+        <div class="option" onclick="answer(6, this, 'b')">B) Unlimited memory available</div>
+        <div class="option" onclick="answer(6, this, 'b')">C) Automatically detects leaks</div>
+        <div class="option" onclick="answer(6, this, 'b')">D) Thread-safe by default</div>
+      </div>
+      <div class="feedback" id="fb6"></div>
+    </div>
+  </div>
+
+  <button class="complete-btn" id="completeBtn" onclick="completeModule()">Complete Module & Earn 120 XP</button>
+</div>
+
+<script>
+const TOTAL_QUESTIONS = 6;
+const MODULE_ID = '03';
+const MODULE_XP = 120;
+let answered = {};
+let correctCount = 0;
+
+const EXPLANATIONS = {
+  1: 'All four reasons are valid. Explicit allocators enable: leak-detecting test allocators, arena/pool allocators for different patterns, clear function signatures, and no global mutable state for thread safety.',
+  2: 'Arena allocators excel at the "allocate many, free all at once" pattern. They have almost zero overhead per allocation (just bump a pointer) and free everything in O(1) with a single deinit().',
+  3: 'errdefer only executes its cleanup code when the function exits via an error return. On the success path, errdefers are skipped. This is the key difference from defer (which always runs).',
+  4: 'When alloc(200) fails, the function returns an error. The errdefer fires and frees "a". Without errdefer, "a" would leak since nobody else knows about it.',
+  5: 'GaugeAllocator wraps another allocator and increments/decrements Prometheus gauge metrics on alloc/free. This gives real-time visibility into memory usage per subsystem.',
+  6: 'FixedBufferAllocator uses a pre-allocated buffer, so no mmap/munmap syscalls are needed. This is extremely fast and predictable - great for real-time paths like packet processing.',
+};
+
+function answer(qNum, el, correctness) {
+  if (answered[qNum]) return;
+  answered[qNum] = true;
+  const options = el.parentElement.querySelectorAll('.option');
+  options.forEach(o => o.classList.add('disabled'));
+  const fb = document.getElementById('fb' + qNum);
+  if (correctness === 'a') {
+    el.classList.add('correct');
+    fb.className = 'feedback show correct';
+    fb.textContent = 'Correct! ' + EXPLANATIONS[qNum];
+    correctCount++;
+  } else {
+    el.classList.add('wrong');
+    fb.className = 'feedback show wrong';
+    fb.textContent = 'Not quite. ' + EXPLANATIONS[qNum];
+    options.forEach(o => { if (o.onclick.toString().includes("'a'")) o.classList.add('correct'); });
+  }
+  if (Object.keys(answered).length === TOTAL_QUESTIONS) {
+    document.getElementById('completeBtn').classList.add('show');
+  }
+}
+
+function completeModule() {
+  const progress = JSON.parse(localStorage.getItem('sig_course_progress') || '{}');
+  progress[MODULE_ID] = { completed: true, xp: Math.round(MODULE_XP * (correctCount / TOTAL_QUESTIONS)), questionsAnswered: TOTAL_QUESTIONS, correctAnswers: correctCount, timestamp: Date.now() };
+  localStorage.setItem('sig_course_progress', JSON.stringify(progress));
+  window.location.href = 'index.html';
+}
+// Challenge: Spot the memory bug
+const ch1_bugs = [
+  { code: 'fn init(alloc: Allocator) !*Node {\n    const a = try alloc.create(Node);\n    const b = try alloc.create(Node);\n    a.next = b;\n    return a;\n}', answer: 0, options: ['Missing errdefer for "a" - if create(b) fails, "a" leaks', 'Missing defer for "b"', 'Should use alloc instead of create', 'No bug here'] },
+  { code: 'fn process(alloc: Allocator) !void {\n    const buf = try alloc.alloc(u8, 1024);\n    defer alloc.free(buf);\n    try riskyOperation(buf);\n    alloc.free(buf);\n}', answer: 1, options: ['Missing errdefer', 'Double-free: defer frees + explicit free both run on success', 'buf should be var not const', 'alloc.free needs the length'] },
+  { code: 'fn getData(alloc: Allocator) ![]u8 {\n    var arena = std.heap.ArenaAllocator.init(alloc);\n    defer arena.deinit();\n    const data = try arena.allocator().alloc(u8, 100);\n    return data;\n}', answer: 2, options: ['Missing errdefer', 'Arena needs explicit free for data', 'Use-after-free: arena.deinit() frees data before it is returned', 'Should use FixedBufferAllocator'] },
+  { code: 'fn build(alloc: Allocator) !*List {\n    const list = try alloc.create(List);\n    errdefer alloc.destroy(list);\n    list.* = List.init(alloc);\n    try list.append(42);\n    return list;\n}', answer: 3, options: ['Double-free on error', 'list should be var', 'Missing defer for list.*', 'No bug - this code is correct'] },
+];
+let ch1_idx=0, ch1_found=0, ch1_attempts=0, ch1_answered=false;
+function ch1_next() {
+  ch1_idx = Math.floor(Math.random()*ch1_bugs.length);
+  ch1_answered = false;
+  const bug = ch1_bugs[ch1_idx];
+  document.getElementById('ch1_code').textContent = bug.code;
+  const opts = document.getElementById('ch1_opts');
+  opts.innerHTML = bug.options.map((o,i) => `<div class="option" onclick="ch1_pick(${i})" style="font-size:0.85rem;">${o}</div>`).join('');
+  document.getElementById('ch1_fb').textContent = '';
+}
+function ch1_pick(i) {
+  if (ch1_answered) return;
+  ch1_answered = true;
+  ch1_attempts++;
+  const opts = document.getElementById('ch1_opts').querySelectorAll('.option');
+  opts.forEach(o => o.style.pointerEvents = 'none');
+  if (i === ch1_bugs[ch1_idx].answer) { ch1_found++; opts[i].style.borderColor='#10b981'; opts[i].style.background='#0f2922'; document.getElementById('ch1_fb').innerHTML='<span style="color:#10b981">Correct! You found the bug.</span>'; }
+  else { opts[i].style.borderColor='#ef4444'; opts[i].style.background='#2a1a1a'; opts[ch1_bugs[ch1_idx].answer].style.borderColor='#10b981'; document.getElementById('ch1_fb').innerHTML='<span style="color:#ef4444">Not quite. The highlighted option is the bug.</span>'; }
+  document.getElementById('ch1_score').textContent = ch1_found;
+  document.getElementById('ch1_total').textContent = ch1_attempts;
+}
+ch1_next();
+</script>
+</body>
+</html>

@@ -1,0 +1,356 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Module 05: SIMD Vectors - Low-Level Fundamentals</title>
+<style>
+* { margin: 0; padding: 0; box-sizing: border-box; }
+body { font-family: 'JetBrains Mono', 'Fira Code', monospace; background: #0a0e17; color: #e0e6f0; min-height: 100vh; padding: 2rem; line-height: 1.7; }
+.container { max-width: 800px; margin: 0 auto; }
+.nav { display: flex; justify-content: space-between; align-items: center; margin-bottom: 2rem; }
+.nav a { color: #00d4ff; text-decoration: none; font-size: 0.9rem; }
+h1 { font-size: 1.8rem; color: #00d4ff; margin-bottom: 0.3rem; }
+h2 { font-size: 1.3rem; color: #7c3aed; margin: 2rem 0 1rem; border-bottom: 1px solid #2a3040; padding-bottom: 0.5rem; }
+h3 { font-size: 1.1rem; color: #e0e6f0; margin: 1.5rem 0 0.8rem; }
+.module-tag { color: #8892a8; font-size: 0.85rem; margin-bottom: 1.5rem; }
+p { margin-bottom: 1rem; color: #c0c8d8; }
+code { background: #1a1f2e; padding: 0.15rem 0.4rem; border-radius: 4px; font-size: 0.9em; color: #00d4ff; }
+pre { background: #0f1320; border: 1px solid #2a3040; border-radius: 8px; padding: 1.2rem; margin: 1rem 0; overflow-x: auto; font-size: 0.85rem; line-height: 1.5; }
+pre code { background: none; padding: 0; color: #e0e6f0; }
+.sig-note { background: #0f1a2e; border-left: 3px solid #00d4ff; padding: 1rem; margin: 1rem 0; border-radius: 0 8px 8px 0; }
+.sig-note strong { color: #00d4ff; }
+.simd-diagram { background: #0f1320; border: 1px solid #2a3040; border-radius: 8px; padding: 1.2rem; margin: 1rem 0; font-size: 0.8rem; line-height: 1.8; }
+.simd-diagram .lane { color: #10b981; }
+.simd-diagram .op { color: #f59e0b; }
+.simd-diagram .result { color: #00d4ff; }
+.quiz-section { background: #12172a; border: 1px solid #2a3040; border-radius: 12px; padding: 1.5rem; margin: 2rem 0; }
+.quiz-section h3 { color: #f59e0b; margin-top: 0; }
+.question { margin: 1.5rem 0; }
+.question p { color: #e0e6f0; font-weight: bold; margin-bottom: 0.8rem; }
+.options { display: flex; flex-direction: column; gap: 0.5rem; }
+.option { background: #1a1f2e; border: 1px solid #2a3040; border-radius: 8px; padding: 0.8rem 1rem; cursor: pointer; transition: all 0.2s; }
+.option:hover { border-color: #00d4ff; }
+.option.correct { border-color: #10b981; background: #0f2922; }
+.option.wrong { border-color: #ef4444; background: #2a1a1a; }
+.option.disabled { pointer-events: none; opacity: 0.7; }
+.feedback { margin-top: 0.8rem; padding: 0.8rem; border-radius: 8px; display: none; font-size: 0.9rem; }
+.feedback.show { display: block; }
+.feedback.correct { background: #0f2922; color: #10b981; }
+.feedback.wrong { background: #2a1a1a; color: #ef4444; }
+.complete-btn { background: linear-gradient(135deg, #00d4ff, #7c3aed); border: none; color: white; padding: 1rem 2rem; border-radius: 8px; font-family: inherit; font-size: 1rem; cursor: pointer; margin-top: 2rem; display: none; font-weight: bold; }
+.complete-btn.show { display: inline-block; }
+.xp-badge { display: inline-block; background: #1a2940; color: #f59e0b; padding: 0.2rem 0.6rem; border-radius: 12px; font-size: 0.75rem; margin-left: 0.5rem; }
+</style>
+</head>
+<body>
+<div class="container">
+  <div class="nav">
+    <a href="index.html">< Back to Course</a>
+    <span class="xp-badge">+130 XP</span>
+  </div>
+
+  <h1>Module 05: SIMD Vectors</h1>
+  <p class="module-tag">Single Instruction Multiple Data, @Vector, parallel byte operations</p>
+
+  <h2>1. What is SIMD?</h2>
+  <p><strong>SIMD</strong> = Single Instruction, Multiple Data. Instead of processing one value at a time, SIMD processes many values in <em>one CPU instruction</em>.</p>
+
+  <div class="simd-diagram">
+<span class="op">Without SIMD (4 operations):</span>
+  a[0] + b[0] = c[0]
+  a[1] + b[1] = c[1]
+  a[2] + b[2] = c[2]
+  a[3] + b[3] = c[3]
+
+<span class="op">With SIMD (1 operation!):</span>
+<span class="lane">  [ a[0] | a[1] | a[2] | a[3] ]</span>
+<span class="op">  +</span>
+<span class="lane">  [ b[0] | b[1] | b[2] | b[3] ]</span>
+<span class="op">  =</span>
+<span class="result">  [ c[0] | c[1] | c[2] | c[3] ]</span>
+
+  All four additions happen simultaneously in hardware!
+  </div>
+
+  <p>Modern CPUs have 128-bit (SSE), 256-bit (AVX2), or 512-bit (AVX-512) SIMD registers. A 256-bit register can hold:</p>
+  <ul style="margin: 1rem 0 1rem 2rem; color: #c0c8d8;">
+    <li>32 bytes (32 x u8) - perfect for comparing 32-byte Pubkeys!</li>
+    <li>16 shorts (16 x u16)</li>
+    <li>8 integers (8 x u32)</li>
+    <li>4 doubles (4 x u64)</li>
+  </ul>
+
+  <h2>2. Zig's @Vector Type</h2>
+  <p>Zig has first-class SIMD support via <code>@Vector(len, T)</code>:</p>
+
+  <pre><code>// A vector of 32 bytes - fits perfectly in a 256-bit SIMD register
+const Vec32 = @Vector(32, u8);
+
+// You can do operations on ALL elements at once:
+const a: Vec32 = .{ 1, 2, 3, ... };  // 32 values
+const b: Vec32 = .{ 1, 2, 4, ... };  // 32 values
+
+// Element-wise comparison - produces a vector of booleans
+const eq: @Vector(32, bool) = (a == b);
+// Result: { true, true, false, ... } - ONE instruction!
+
+// Element-wise arithmetic
+const sum: Vec32 = a + b;   // adds all 32 pairs at once
+const diff: Vec32 = a - b;
+const prod: Vec32 = a * b;</code></pre>
+
+  <h2>3. Real Sig Usage: Pubkey Comparison</h2>
+  <p>A Pubkey is 32 bytes. Comparing two pubkeys byte-by-byte takes 32 comparisons. With SIMD, it takes ONE instruction:</p>
+
+  <div class="sig-note">
+    <strong>From shared/core/pubkey.zig - equals():</strong>
+  </div>
+
+  <pre><code>pub fn equals(self: *const Pubkey, other: *const Pubkey) bool {
+    // Load both 32-byte pubkeys into SIMD vectors
+    const xx: @Vector(32, u8) = self.data;
+    const yy: @Vector(32, u8) = other.data;
+
+    // Compare ALL 32 bytes simultaneously (one instruction)
+    // @reduce(.And, ...) checks if ALL comparisons are true
+    return @reduce(.And, xx == yy);
+}
+
+// Equivalent scalar code would be:
+// for (0..32) |i| { if (self.data[i] != other.data[i]) return false; }
+// return true;
+// That's 32 comparisons + 32 branches vs 1 comparison + 1 check!</code></pre>
+
+  <h2>4. Finding the First Difference</h2>
+  <p>Sig's pubkey ordering uses SIMD to find where two pubkeys first differ:</p>
+
+  <pre><code>pub fn order(self: Pubkey, other: Pubkey) std.math.Order {
+    const xx: @Vector(32, u8) = self.data;
+    const yy: @Vector(32, u8) = other.data;
+
+    // Compare all bytes at once - get a mask of differences
+    // xx != yy produces @Vector(32, bool)
+    // @bitCast converts bool vector to a u32 bitmask
+    const diff_mask: u32 = @bitCast(xx != yy);
+
+    // If all equal, mask is 0
+    const all_eq = diff_mask == 0;
+
+    // @ctz finds the FIRST set bit = index of first different byte
+    const first_diff = if (all_eq) 0 else @ctz(diff_mask);
+
+    // Compare just that one byte to determine ordering
+    const lt_or_gt: std.math.Order =
+        if (self.data[first_diff] < other.data[first_diff]) .lt else .gt;
+
+    return if (all_eq) .eq else lt_or_gt;
+}
+
+// This is MUCH faster than a byte-by-byte loop!
+// Steps: 1 SIMD compare, 1 bitcast, 1 ctz, 1 byte compare</code></pre>
+
+  <h2>5. @reduce - Collapsing Vectors to Scalars</h2>
+  <pre><code>const v: @Vector(4, u32) = .{ 1, 2, 3, 4 };
+
+@reduce(.Add, v)  // = 1 + 2 + 3 + 4 = 10 (sum all elements)
+@reduce(.And, v)  // = 1 & 2 & 3 & 4 (bitwise AND all)
+@reduce(.Or, v)   // = 1 | 2 | 3 | 4 (bitwise OR all)
+@reduce(.Min, v)  // = 1 (minimum element)
+@reduce(.Max, v)  // = 4 (maximum element)
+
+// For boolean vectors:
+const eq: @Vector(4, bool) = .{ true, true, false, true };
+@reduce(.And, eq)  // false (not ALL are true)</code></pre>
+
+  <h2>6. @splat - Broadcasting a Value</h2>
+  <pre><code>// Create a vector where ALL elements are the same value
+const zeros: @Vector(32, u8) = @splat(0);    // [0, 0, 0, ..., 0]
+const ones: @Vector(32, u8) = @splat(0xFF);  // [255, 255, ..., 255]
+
+// Useful for: masking, filling, comparing against a constant
+const data: @Vector(32, u8) = buffer.*;
+const is_zero = @reduce(.And, data == @as(@Vector(32, u8), @splat(0)));
+// Checks if ALL 32 bytes are zero in one shot</code></pre>
+
+  <h2>7. @bitCast Between Vectors and Integers</h2>
+  <pre><code>// Convert a bool vector to an integer bitmask:
+const cmp: @Vector(32, bool) = (a != b);
+const mask: u32 = @bitCast(cmp);
+// Each bit in mask corresponds to one lane of the comparison
+// bit 0 = lane 0, bit 1 = lane 1, etc.
+
+// Now you can use integer operations on the mask:
+if (mask == 0) {
+    // all elements were equal
+}
+const first_diff_index = @ctz(mask);  // position of first true</code></pre>
+
+  <h2>8. SIMD in ChaCha RNG</h2>
+  <p>Sig's ChaCha random number generator uses SIMD for its quarter-round operations:</p>
+  <pre><code>// ChaCha state is 4 vectors of 4 u32 values
+// Each quarter-round operates on all 4 lanes simultaneously:
+fn quarterRound(a: *@Vector(4, u32), b: *@Vector(4, u32),
+                c: *@Vector(4, u32), d: *@@Vector(4, u32)) void {
+    a.* +%= b.*;  // add all 4 lanes at once
+    d.* ^= a.*;   // XOR all 4 lanes
+    d.* = rotl(d.*, 16);  // rotate all 4 lanes
+    // ... (continues for all steps)
+}</code></pre>
+
+  <!-- CHALLENGE SECTION -->
+  <h2>Challenges</h2>
+  <div class="quiz-section" style="border-color: #7c3aed;">
+    <h3 style="color: #7c3aed;">Challenge: SIMD Compare & Find</h3>
+    <p style="color:#c0c8d8;">Two 8-byte vectors are shown. Find the index of the first differing byte (like @ctz on the diff mask).</p>
+    <div style="margin:1rem 0;font-family:monospace;font-size:0.9rem;">
+      <div style="color:#10b981;">A: [<span id="ch1_a"></span>]</div>
+      <div style="color:#f59e0b;">B: [<span id="ch1_b"></span>]</div>
+    </div>
+    <div style="display:flex;gap:0.5rem;align-items:center;">
+      <label style="color:#8892a8;font-size:0.85rem;">First diff index:</label>
+      <input type="number" id="ch1_input" min="0" max="7" style="background:#1a1f2e;border:1px solid #2a3040;color:#e0e6f0;padding:0.5rem;border-radius:4px;font-family:inherit;width:60px;">
+      <button onclick="ch1_check()" style="background:#7c3aed;border:none;color:white;padding:0.5rem 1rem;border-radius:6px;cursor:pointer;font-family:inherit;">Check</button>
+      <button onclick="ch1_gen()" style="background:#1a2940;border:none;color:#00d4ff;padding:0.5rem 1rem;border-radius:6px;cursor:pointer;font-family:inherit;">Next</button>
+    </div>
+    <div id="ch1_fb" style="margin-top:0.8rem;font-size:0.9rem;min-height:1.5rem;"></div>
+    <div style="color:#8892a8;font-size:0.8rem;margin-top:0.3rem;">Streak: <span id="ch1_streak">0</span> | Best: <span id="ch1_best">0</span></div>
+  </div>
+
+  <!-- QUIZ -->
+  <h2>Quiz Time!</h2>
+  <div class="quiz-section">
+    <h3>Test Your Understanding</h3>
+
+    <div class="question" id="q1">
+      <p>Q1: What does SIMD stand for and what does it do?</p>
+      <div class="options">
+        <div class="option" onclick="answer(1, this, 'a')">A) Single Instruction Multiple Data - processes many values in one CPU instruction</div>
+        <div class="option" onclick="answer(1, this, 'b')">B) Simple Integer Math Device - speeds up integer math</div>
+        <div class="option" onclick="answer(1, this, 'b')">C) Simultaneous Instruction Multiple Dispatch - runs instructions in parallel</div>
+        <div class="option" onclick="answer(1, this, 'b')">D) Secure Integer Memory Design - protects memory access</div>
+      </div>
+      <div class="feedback" id="fb1"></div>
+    </div>
+
+    <div class="question" id="q2">
+      <p>Q2: How does Sig compare two 32-byte Pubkeys for equality using SIMD?</p>
+      <div class="options">
+        <div class="option" onclick="answer(2, this, 'b')">A) Compares 8 bytes at a time in a loop (4 iterations)</div>
+        <div class="option" onclick="answer(2, this, 'a')">B) Loads both into @Vector(32, u8), compares all 32 bytes at once, @reduce(.And, ...) checks all true</div>
+        <div class="option" onclick="answer(2, this, 'b')">C) Hashes both and compares the hashes</div>
+        <div class="option" onclick="answer(2, this, 'b')">D) Uses memcmp from the C library</div>
+      </div>
+      <div class="feedback" id="fb2"></div>
+    </div>
+
+    <div class="question" id="q3">
+      <p>Q3: What does <code>@bitCast</code> do when applied to <code>@Vector(32, bool)</code>?</p>
+      <div class="options">
+        <div class="option" onclick="answer(3, this, 'b')">A) Converts booleans to integers (true=1, false=0)</div>
+        <div class="option" onclick="answer(3, this, 'a')">B) Converts the bool vector to a u32 bitmask where each bit represents one lane</div>
+        <div class="option" onclick="answer(3, this, 'b')">C) Casts the vector to a byte array</div>
+        <div class="option" onclick="answer(3, this, 'b')">D) Reverses the bit order</div>
+      </div>
+      <div class="feedback" id="fb3"></div>
+    </div>
+
+    <div class="question" id="q4">
+      <p>Q4: Why does Sig use <code>@ctz</code> on the diff_mask in pubkey ordering?</p>
+      <div class="options">
+        <div class="option" onclick="answer(4, this, 'a')">A) To find the index of the first byte that differs between two pubkeys</div>
+        <div class="option" onclick="answer(4, this, 'b')">B) To count how many bytes are different</div>
+        <div class="option" onclick="answer(4, this, 'b')">C) To clear the trailing zeros for normalization</div>
+        <div class="option" onclick="answer(4, this, 'b')">D) To compress the mask into fewer bits</div>
+      </div>
+      <div class="feedback" id="fb4"></div>
+    </div>
+
+    <div class="question" id="q5">
+      <p>Q5: What does <code>@splat(0)</code> produce for <code>@Vector(32, u8)</code>?</p>
+      <div class="options">
+        <div class="option" onclick="answer(5, this, 'b')">A) A scalar 0</div>
+        <div class="option" onclick="answer(5, this, 'a')">B) A vector of 32 zeros: [0, 0, 0, ..., 0]</div>
+        <div class="option" onclick="answer(5, this, 'b')">C) An empty vector</div>
+        <div class="option" onclick="answer(5, this, 'b')">D) A vector with 0 in the first element and undefined in the rest</div>
+      </div>
+      <div class="feedback" id="fb5"></div>
+    </div>
+  </div>
+
+  <button class="complete-btn" id="completeBtn" onclick="completeModule()">Complete Module & Earn 130 XP</button>
+</div>
+
+<script>
+const TOTAL_QUESTIONS = 5;
+const MODULE_ID = '05';
+const MODULE_XP = 130;
+let answered = {};
+let correctCount = 0;
+
+const EXPLANATIONS = {
+  1: 'SIMD = Single Instruction Multiple Data. One CPU instruction operates on multiple data elements simultaneously using wide registers (128/256/512 bits).',
+  2: 'Sig loads both 32-byte arrays into @Vector(32, u8) SIMD vectors, does element-wise == comparison (one instruction for all 32 bytes), then @reduce(.And, ...) checks if ALL lanes are true (another single instruction).',
+  3: '@bitCast reinterprets the 32-element bool vector as a u32 integer. Each bool becomes one bit: true=1, false=0. This gives you a bitmask you can use with integer operations like @ctz.',
+  4: '@ctz (Count Trailing Zeros) on the diff_mask finds the position of the first set bit, which corresponds to the first byte position where the two pubkeys differ. Then only that one byte needs scalar comparison.',
+  5: '@splat broadcasts a single scalar value to ALL lanes of a vector. @splat(0) for @Vector(32, u8) creates a vector where all 32 elements are 0.',
+};
+
+function answer(qNum, el, correctness) {
+  if (answered[qNum]) return;
+  answered[qNum] = true;
+  const options = el.parentElement.querySelectorAll('.option');
+  options.forEach(o => o.classList.add('disabled'));
+  const fb = document.getElementById('fb' + qNum);
+  if (correctness === 'a') {
+    el.classList.add('correct');
+    fb.className = 'feedback show correct';
+    fb.textContent = 'Correct! ' + EXPLANATIONS[qNum];
+    correctCount++;
+  } else {
+    el.classList.add('wrong');
+    fb.className = 'feedback show wrong';
+    fb.textContent = 'Not quite. ' + EXPLANATIONS[qNum];
+    options.forEach(o => { if (o.onclick.toString().includes("'a'")) o.classList.add('correct'); });
+  }
+  if (Object.keys(answered).length === TOTAL_QUESTIONS) {
+    document.getElementById('completeBtn').classList.add('show');
+  }
+}
+
+function completeModule() {
+  const progress = JSON.parse(localStorage.getItem('sig_course_progress') || '{}');
+  progress[MODULE_ID] = { completed: true, xp: Math.round(MODULE_XP * (correctCount / TOTAL_QUESTIONS)), questionsAnswered: TOTAL_QUESTIONS, correctAnswers: correctCount, timestamp: Date.now() };
+  localStorage.setItem('sig_course_progress', JSON.stringify(progress));
+  window.location.href = 'index.html';
+}
+// Challenge: SIMD compare
+let ch1_ans=0, ch1_streak=0, ch1_best=0;
+function ch1_gen() {
+  const a=[], b=[];
+  const diff_pos = Math.floor(Math.random()*8);
+  for(let i=0;i<8;i++){
+    const v = Math.floor(Math.random()*256);
+    a.push(v);
+    if(i < diff_pos) b.push(v);
+    else if(i === diff_pos) { let d=v; while(d===v)d=Math.floor(Math.random()*256); b.push(d); }
+    else b.push(Math.floor(Math.random()*256));
+  }
+  ch1_ans = diff_pos;
+  document.getElementById('ch1_a').textContent = a.map(v=>'0x'+v.toString(16).toUpperCase().padStart(2,'0')).join(', ');
+  document.getElementById('ch1_b').textContent = b.map(v=>'0x'+v.toString(16).toUpperCase().padStart(2,'0')).join(', ');
+  document.getElementById('ch1_input').value='';
+  document.getElementById('ch1_fb').textContent='';
+}
+function ch1_check() {
+  const v=parseInt(document.getElementById('ch1_input').value);
+  if(v===ch1_ans){ch1_streak++;if(ch1_streak>ch1_best)ch1_best=ch1_streak;document.getElementById('ch1_fb').innerHTML='<span style="color:#10b981">Correct! That\'s where @ctz(diff_mask) would point.</span>';}
+  else{ch1_streak=0;document.getElementById('ch1_fb').innerHTML=`<span style="color:#ef4444">Index ${ch1_ans}. Compare byte-by-byte from left.</span>`;}
+  document.getElementById('ch1_streak').textContent=ch1_streak;
+  document.getElementById('ch1_best').textContent=ch1_best;
+}
+ch1_gen();
+document.getElementById('ch1_input').addEventListener('keydown',e=>{if(e.key==='Enter')ch1_check();});
+</script>
+</body>
+</html>

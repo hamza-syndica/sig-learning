@@ -1,0 +1,428 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Module 02: Memory Layout - Low-Level Fundamentals</title>
+<style>
+* { margin: 0; padding: 0; box-sizing: border-box; }
+body { font-family: 'JetBrains Mono', 'Fira Code', monospace; background: #0a0e17; color: #e0e6f0; min-height: 100vh; padding: 2rem; line-height: 1.7; }
+.container { max-width: 800px; margin: 0 auto; }
+.nav { display: flex; justify-content: space-between; align-items: center; margin-bottom: 2rem; }
+.nav a { color: #00d4ff; text-decoration: none; font-size: 0.9rem; }
+.nav a:hover { text-decoration: underline; }
+h1 { font-size: 1.8rem; color: #00d4ff; margin-bottom: 0.3rem; }
+h2 { font-size: 1.3rem; color: #7c3aed; margin: 2rem 0 1rem; border-bottom: 1px solid #2a3040; padding-bottom: 0.5rem; }
+h3 { font-size: 1.1rem; color: #e0e6f0; margin: 1.5rem 0 0.8rem; }
+.module-tag { color: #8892a8; font-size: 0.85rem; margin-bottom: 1.5rem; }
+p { margin-bottom: 1rem; color: #c0c8d8; }
+code { background: #1a1f2e; padding: 0.15rem 0.4rem; border-radius: 4px; font-size: 0.9em; color: #00d4ff; }
+pre { background: #0f1320; border: 1px solid #2a3040; border-radius: 8px; padding: 1.2rem; margin: 1rem 0; overflow-x: auto; font-size: 0.85rem; line-height: 1.5; }
+pre code { background: none; padding: 0; color: #e0e6f0; }
+.sig-note { background: #0f1a2e; border-left: 3px solid #00d4ff; padding: 1rem; margin: 1rem 0; border-radius: 0 8px 8px 0; }
+.sig-note strong { color: #00d4ff; }
+.mem-diagram { background: #0f1320; border: 1px solid #2a3040; border-radius: 8px; padding: 1.5rem; margin: 1rem 0; font-family: monospace; font-size: 0.8rem; overflow-x: auto; }
+.mem-diagram .addr { color: #8892a8; }
+.mem-diagram .data { color: #10b981; }
+.mem-diagram .pad { color: #ef4444; }
+.mem-diagram .label { color: #f59e0b; }
+.quiz-section { background: #12172a; border: 1px solid #2a3040; border-radius: 12px; padding: 1.5rem; margin: 2rem 0; }
+.quiz-section h3 { color: #f59e0b; margin-top: 0; }
+.question { margin: 1.5rem 0; }
+.question p { color: #e0e6f0; font-weight: bold; margin-bottom: 0.8rem; }
+.options { display: flex; flex-direction: column; gap: 0.5rem; }
+.option { background: #1a1f2e; border: 1px solid #2a3040; border-radius: 8px; padding: 0.8rem 1rem; cursor: pointer; transition: all 0.2s; }
+.option:hover { border-color: #00d4ff; }
+.option.correct { border-color: #10b981; background: #0f2922; }
+.option.wrong { border-color: #ef4444; background: #2a1a1a; }
+.option.disabled { pointer-events: none; opacity: 0.7; }
+.feedback { margin-top: 0.8rem; padding: 0.8rem; border-radius: 8px; display: none; font-size: 0.9rem; }
+.feedback.show { display: block; }
+.feedback.correct { background: #0f2922; color: #10b981; }
+.feedback.wrong { background: #2a1a1a; color: #ef4444; }
+.complete-btn { background: linear-gradient(135deg, #00d4ff, #7c3aed); border: none; color: white; padding: 1rem 2rem; border-radius: 8px; font-family: inherit; font-size: 1rem; cursor: pointer; margin-top: 2rem; display: none; font-weight: bold; }
+.complete-btn.show { display: inline-block; }
+.xp-badge { display: inline-block; background: #1a2940; color: #f59e0b; padding: 0.2rem 0.6rem; border-radius: 12px; font-size: 0.75rem; margin-left: 0.5rem; }
+</style>
+</head>
+<body>
+<div class="container">
+  <div class="nav">
+    <a href="index.html">< Back to Course</a>
+    <span class="xp-badge">+120 XP</span>
+  </div>
+
+  <h1>Module 02: Memory Layout</h1>
+  <p class="module-tag">Pointers, alignment, stack vs heap, extern structs, packed structs</p>
+
+  <h2>1. How Memory Works</h2>
+  <p>Memory is a giant array of bytes. Every byte has an <strong>address</strong> (a number). On a 64-bit system, addresses are 64-bit numbers.</p>
+
+  <div class="mem-diagram">
+<span class="addr">Address:  </span> <span class="label">0x1000  0x1001  0x1002  0x1003  0x1004  0x1005  0x1006  0x1007</span>
+<span class="addr">Content:  </span> <span class="data">[  48  ] [  65  ] [  6D  ] [  7A  ] [  61  ] [  00  ] [  00  ] [  00  ]</span>
+<span class="addr">ASCII:    </span> <span class="data">   H       a       m       z       a      \0      \0      \0</span>
+  </div>
+
+  <h3>Pointers</h3>
+  <p>A pointer is just a variable that holds a memory address. In Zig:</p>
+  <pre><code>// Single-item pointer
+const x: u32 = 42;
+const ptr: *const u32 = &x;  // ptr holds the ADDRESS of x
+
+// Many-item pointer (like C arrays)
+const data: [32]u8 = ...;
+const slice: []const u8 = &data;  // pointer + length
+
+// In Sig, Pubkey is 32 bytes stored contiguously:
+const Pubkey = extern struct {
+    data: [32]u8,  // exactly 32 bytes, no gaps
+};</code></pre>
+
+  <h2>2. Stack vs Heap</h2>
+
+  <h3>Stack (Fast, Automatic, Limited)</h3>
+  <pre><code>fn processShred() void {
+    // These live on the stack - fast, automatic cleanup
+    var buffer: [1232]u8 = undefined;  // 1232 bytes on stack
+    var count: u32 = 0;
+
+    // When function returns, stack memory is gone instantly
+    // No allocator needed!
+}</code></pre>
+
+  <h3>Heap (Flexible, Manual, Slower)</h3>
+  <pre><code>fn createTable(allocator: Allocator) !*GossipTable {
+    // This lives on the heap - survives beyond function scope
+    const table = try allocator.create(GossipTable);
+    errdefer allocator.destroy(table);  // cleanup on error!
+
+    table.* = GossipTable{};
+    return table;  // caller must eventually destroy this
+}</code></pre>
+
+  <div class="sig-note">
+    <strong>Sig Rule:</strong> Stack for short-lived, fixed-size data. Heap for data that outlives a function or has dynamic size. Every heap allocation needs a corresponding free.
+  </div>
+
+  <h2>3. Alignment - Why Bytes Have Rules</h2>
+  <p>CPUs access memory most efficiently at addresses that are multiples of the data size.</p>
+
+  <div class="mem-diagram">
+<span class="label">u32 requires 4-byte alignment:</span>
+<span class="data">  Address 0x1000: OK    (1000 / 4 = 250, no remainder)</span>
+<span class="pad">  Address 0x1001: BAD   (1001 / 4 = 250.25, misaligned!)</span>
+<span class="data">  Address 0x1004: OK    (1004 / 4 = 251, no remainder)</span>
+
+<span class="label">u64 requires 8-byte alignment:</span>
+<span class="data">  Address 0x1000: OK    (divisible by 8)</span>
+<span class="pad">  Address 0x1004: BAD   (not divisible by 8)</span>
+<span class="data">  Address 0x1008: OK    (divisible by 8)</span>
+  </div>
+
+  <p>Why does this matter? Misaligned access can be:</p>
+  <ul style="margin: 1rem 0 1rem 2rem; color: #c0c8d8;">
+    <li>2-10x slower (requires multiple memory reads)</li>
+    <li>Completely illegal on some architectures (crash!)</li>
+    <li>Impossible with atomic operations (MUST be aligned)</li>
+  </ul>
+
+  <h2>4. Struct Layout: extern vs packed vs normal</h2>
+
+  <h3>Normal struct (Zig decides layout)</h3>
+  <pre><code>const MyStruct = struct {
+    a: u8,    // Zig may reorder fields
+    b: u64,   // for optimal alignment
+    c: u16,   // (smallest total size)
+};
+// Size might be 16 bytes (with padding), or fields reordered</code></pre>
+
+  <h3>extern struct (C-compatible, defined order)</h3>
+  <pre><code>// From Sig: Pubkey must match C/Rust memory layout exactly
+const Pubkey = extern struct {
+    data: [SIZE]u8,  // SIZE = 32
+
+    pub const SIZE = 32;
+};
+// Size is EXACTLY 32 bytes, no padding, matches Rust repr(C)
+
+// Another example: Hash
+const Hash = extern struct {
+    data: [SIZE]u8,  // SIZE = 32
+    pub const SIZE = 32;
+};
+// Network packets need exact byte layout - extern guarantees it</code></pre>
+
+  <h3>packed struct (bit-level control)</h3>
+  <pre><code>// No padding between fields AT ALL - fields share bytes
+const FrameRef = packed struct(u32) {
+    index: u24,   // bits 0-23
+    epoch: u8,    // bits 24-31
+};
+// Total size: exactly 32 bits (4 bytes)
+// @sizeOf(FrameRef) == 4
+
+// You can @bitCast between the packed struct and its backing int:
+const raw: u32 = @bitCast(FrameRef{ .index = 100, .epoch = 5 });
+// raw now holds the integer representation</code></pre>
+
+  <h2>5. Padding Explained</h2>
+  <p>In C-layout (extern) structs, the compiler inserts invisible bytes to maintain alignment:</p>
+
+  <div class="mem-diagram">
+<span class="label">extern struct { a: u8, b: u32, c: u8 }</span>
+
+<span class="addr">Offset 0:</span> <span class="data">[a: u8 ]</span> <span class="pad">[PAD][PAD][PAD]</span>  <span class="addr">// 3 bytes padding to align b</span>
+<span class="addr">Offset 4:</span> <span class="data">[  b: u32 (4 bytes)       ]</span>  <span class="addr">// aligned at offset 4</span>
+<span class="addr">Offset 8:</span> <span class="data">[c: u8 ]</span> <span class="pad">[PAD][PAD][PAD]</span>  <span class="addr">// 3 bytes trailing padding</span>
+
+<span class="label">Total: 12 bytes! (but only 6 bytes of actual data)</span>
+
+<span class="label">Reordered: extern struct { b: u32, a: u8, c: u8 }</span>
+
+<span class="addr">Offset 0:</span> <span class="data">[  b: u32 (4 bytes)       ]</span>
+<span class="addr">Offset 4:</span> <span class="data">[a: u8 ]</span> <span class="data">[c: u8 ]</span> <span class="pad">[PAD][PAD]</span>
+
+<span class="label">Total: 8 bytes! (same data, better layout)</span>
+  </div>
+
+  <h2>6. Page Alignment in Sig</h2>
+  <p>Sig's BufferPool allocates memory aligned to page boundaries (4096 bytes) for efficient I/O:</p>
+
+  <pre><code>// From src/accountsdb/buffer_pool.zig
+const page_size_min = 4096;  // OS page size
+
+// Allocating page-aligned memory for direct I/O
+const frames = try allocator.alignedAlloc(
+    Frame,
+    page_size_min,  // alignment requirement
+    num_frames,
+);
+
+// Why? Direct I/O (O_DIRECT) requires page-aligned buffers
+// The OS can DMA directly into these buffers without copying</code></pre>
+
+  <h2>7. Pointer Arithmetic in Zig</h2>
+  <pre><code>// Zig has @fieldParentPtr to go from a field to its parent struct
+// Used in intrusive linked lists (LRU cache, thread pool)
+
+const Node = struct {
+    prev: ?*Node,
+    next: ?*Node,
+    // ... other fields
+};
+
+const Entry = struct {
+    key: u64,
+    value: []u8,
+    node: Node,  // embedded node
+};
+
+// Given a *Node, get back the *Entry:
+fn entryFromNode(node: *Node) *Entry {
+    return @fieldParentPtr("node", node);
+}
+// This calculates: (address of node) - (offset of node field in Entry)</code></pre>
+
+  <!-- CHALLENGE SECTION -->
+  <h2>Challenges</h2>
+  <div class="quiz-section" style="border-color: #7c3aed;">
+    <h3 style="color: #7c3aed;">Challenge 1: Calculate Struct Size</h3>
+    <p style="color:#c0c8d8;">Given an extern struct with fields, calculate the total size including padding.</p>
+    <p style="color:#8892a8;font-size:0.8rem;">Rules: fields at offsets divisible by their size; total size rounds up to largest alignment.</p>
+    <div style="margin:1rem 0;">
+      <pre style="background:#0f1320;border:1px solid #2a3040;border-radius:6px;padding:0.8rem;font-size:0.85rem;"><code id="ch1_struct"></code></pre>
+    </div>
+    <div style="display:flex;gap:0.5rem;align-items:center;">
+      <label style="color:#8892a8;font-size:0.85rem;">Total size (bytes):</label>
+      <input type="number" id="ch1_input" style="background:#1a1f2e;border:1px solid #2a3040;color:#e0e6f0;padding:0.5rem;border-radius:4px;font-family:inherit;width:80px;">
+      <button onclick="ch1_check()" style="background:#7c3aed;border:none;color:white;padding:0.5rem 1rem;border-radius:6px;cursor:pointer;font-family:inherit;">Check</button>
+      <button onclick="ch1_next()" style="background:#1a2940;border:none;color:#00d4ff;padding:0.5rem 1rem;border-radius:6px;cursor:pointer;font-family:inherit;">Next</button>
+    </div>
+    <div id="ch1_fb" style="margin-top:0.8rem;font-size:0.9rem;min-height:1.5rem;"></div>
+    <div style="color:#8892a8;font-size:0.8rem;margin-top:0.3rem;">Score: <span id="ch1_score">0</span>/0</div>
+  </div>
+
+  <div class="quiz-section" style="border-color: #7c3aed; margin-top:1rem;">
+    <h3 style="color: #7c3aed;">Challenge 2: Alignment Check</h3>
+    <p style="color:#c0c8d8;">Is this address properly aligned for the given data type?</p>
+    <div style="margin:1rem 0;">
+      <p style="color:#00d4ff;font-size:1.1rem;" id="ch2_q"></p>
+    </div>
+    <div style="display:flex;gap:0.5rem;">
+      <button onclick="ch2_answer(true)" style="background:#0f2922;border:1px solid #10b981;color:#10b981;padding:0.5rem 1.5rem;border-radius:6px;cursor:pointer;font-family:inherit;">Aligned</button>
+      <button onclick="ch2_answer(false)" style="background:#2a1a1a;border:1px solid #ef4444;color:#ef4444;padding:0.5rem 1.5rem;border-radius:6px;cursor:pointer;font-family:inherit;">Misaligned</button>
+    </div>
+    <div id="ch2_fb" style="margin-top:0.8rem;font-size:0.9rem;min-height:1.5rem;"></div>
+    <div style="color:#8892a8;font-size:0.8rem;margin-top:0.3rem;">Streak: <span id="ch2_streak">0</span> | Best: <span id="ch2_best">0</span></div>
+  </div>
+
+  <!-- QUIZ -->
+  <h2>Quiz Time!</h2>
+  <div class="quiz-section">
+    <h3>Test Your Understanding</h3>
+
+    <div class="question" id="q1">
+      <p>Q1: Why does Sig use <code>extern struct</code> for Pubkey instead of a normal struct?</p>
+      <div class="options">
+        <div class="option" onclick="answer(1, this, 'b')">A) It's faster to access</div>
+        <div class="option" onclick="answer(1, this, 'a')">B) To guarantee exact memory layout matching Rust/C for network compatibility</div>
+        <div class="option" onclick="answer(1, this, 'b')">C) Zig requires extern for arrays</div>
+        <div class="option" onclick="answer(1, this, 'b')">D) To enable pointer arithmetic</div>
+      </div>
+      <div class="feedback" id="fb1"></div>
+    </div>
+
+    <div class="question" id="q2">
+      <p>Q2: Given <code>extern struct { a: u8, b: u32 }</code>, what is the size?</p>
+      <div class="options">
+        <div class="option" onclick="answer(2, this, 'b')">A) 5 bytes</div>
+        <div class="option" onclick="answer(2, this, 'a')">B) 8 bytes</div>
+        <div class="option" onclick="answer(2, this, 'b')">C) 6 bytes</div>
+        <div class="option" onclick="answer(2, this, 'b')">D) 4 bytes</div>
+      </div>
+      <div class="feedback" id="fb2"></div>
+    </div>
+
+    <div class="question" id="q3">
+      <p>Q3: What happens if you try to do an atomic operation on a misaligned address?</p>
+      <div class="options">
+        <div class="option" onclick="answer(3, this, 'b')">A) It works but slower</div>
+        <div class="option" onclick="answer(3, this, 'b')">B) The compiler inserts padding automatically</div>
+        <div class="option" onclick="answer(3, this, 'a')">C) Undefined behavior / crash on most architectures</div>
+        <div class="option" onclick="answer(3, this, 'b')">D) The OS handles it transparently</div>
+      </div>
+      <div class="feedback" id="fb3"></div>
+    </div>
+
+    <div class="question" id="q4">
+      <p>Q4: Why does Sig's BufferPool use page-aligned allocation (4096 bytes)?</p>
+      <div class="options">
+        <div class="option" onclick="answer(4, this, 'b')">A) To make addresses look nicer in logs</div>
+        <div class="option" onclick="answer(4, this, 'a')">B) For direct I/O (O_DIRECT) which requires page-aligned buffers</div>
+        <div class="option" onclick="answer(4, this, 'b')">C) Because all structs need page alignment</div>
+        <div class="option" onclick="answer(4, this, 'b')">D) To prevent cache collisions</div>
+      </div>
+      <div class="feedback" id="fb4"></div>
+    </div>
+
+    <div class="question" id="q5">
+      <p>Q5: What is the difference between stack and heap memory?</p>
+      <div class="options">
+        <div class="option" onclick="answer(5, this, 'b')">A) Stack is slower but unlimited, heap is fast but limited</div>
+        <div class="option" onclick="answer(5, this, 'a')">B) Stack is automatic/fast/limited, heap is manual/flexible/slower</div>
+        <div class="option" onclick="answer(5, this, 'b')">C) Stack is for integers, heap is for structs</div>
+        <div class="option" onclick="answer(5, this, 'b')">D) There is no difference in Zig</div>
+      </div>
+      <div class="feedback" id="fb5"></div>
+    </div>
+
+    <div class="question" id="q6">
+      <p>Q6: What does <code>@fieldParentPtr</code> do?</p>
+      <div class="options">
+        <div class="option" onclick="answer(6, this, 'b')">A) Gets the parent module of a struct</div>
+        <div class="option" onclick="answer(6, this, 'b')">B) Creates a new pointer to the parent</div>
+        <div class="option" onclick="answer(6, this, 'a')">C) Calculates the address of the containing struct from a field pointer</div>
+        <div class="option" onclick="answer(6, this, 'b')">D) Returns null if the field has no parent</div>
+      </div>
+      <div class="feedback" id="fb6"></div>
+    </div>
+  </div>
+
+  <button class="complete-btn" id="completeBtn" onclick="completeModule()">Complete Module & Earn 120 XP</button>
+</div>
+
+<script>
+const TOTAL_QUESTIONS = 6;
+const MODULE_ID = '02';
+const MODULE_XP = 120;
+let answered = {};
+let correctCount = 0;
+
+const EXPLANATIONS = {
+  1: 'extern struct guarantees fields are laid out in declaration order with C-compatible alignment. This is critical because Pubkey data goes over the network and must match the exact byte layout Rust/Agave uses.',
+  2: '8 bytes. The u8 field a occupies 1 byte at offset 0. Then 3 bytes of padding are inserted so b (u32) starts at offset 4 (aligned to 4). b occupies 4 bytes. Total: 4 + 4 = 8.',
+  3: 'Atomic operations on x86 require natural alignment (address divisible by data size). Misaligned atomics are undefined behavior and can crash or produce wrong results on ARM/RISC-V.',
+  4: 'Direct I/O (O_DIRECT) bypasses the OS page cache and DMAs directly between disk and user memory. This requires the buffer to be aligned to page boundaries (typically 4096 bytes).',
+  5: 'Stack: allocated/freed automatically when functions enter/exit, very fast (just move stack pointer), but limited size (~8MB). Heap: manually managed, flexible size, but slower (syscalls, fragmentation).',
+  6: '@fieldParentPtr takes a pointer to a field within a struct and computes the pointer to the containing struct by subtracting the field offset. Used heavily in intrusive data structures.',
+};
+
+function answer(qNum, el, correctness) {
+  if (answered[qNum]) return;
+  answered[qNum] = true;
+  const options = el.parentElement.querySelectorAll('.option');
+  options.forEach(o => o.classList.add('disabled'));
+  const fb = document.getElementById('fb' + qNum);
+  if (correctness === 'a') {
+    el.classList.add('correct');
+    fb.className = 'feedback show correct';
+    fb.textContent = 'Correct! ' + EXPLANATIONS[qNum];
+    correctCount++;
+  } else {
+    el.classList.add('wrong');
+    fb.className = 'feedback show wrong';
+    fb.textContent = 'Not quite. ' + EXPLANATIONS[qNum];
+    options.forEach(o => { if (o.onclick.toString().includes("'a'")) o.classList.add('correct'); });
+  }
+  if (Object.keys(answered).length === TOTAL_QUESTIONS) {
+    document.getElementById('completeBtn').classList.add('show');
+  }
+}
+
+function completeModule() {
+  const progress = JSON.parse(localStorage.getItem('sig_course_progress') || '{}');
+  progress[MODULE_ID] = { completed: true, xp: Math.round(MODULE_XP * (correctCount / TOTAL_QUESTIONS)), questionsAnswered: TOTAL_QUESTIONS, correctAnswers: correctCount, timestamp: Date.now() };
+  localStorage.setItem('sig_course_progress', JSON.stringify(progress));
+  window.location.href = 'index.html';
+}
+// Challenge 1: Struct size calculator
+const ch1_structs = [
+  { code: 'extern struct { a: u8, b: u32 }', size: 8 },
+  { code: 'extern struct { a: u32, b: u8 }', size: 8 },
+  { code: 'extern struct { a: u8, b: u8, c: u32 }', size: 8 },
+  { code: 'extern struct { a: u64, b: u8 }', size: 16 },
+  { code: 'extern struct { a: u8, b: u64 }', size: 16 },
+  { code: 'extern struct { a: u16, b: u16, c: u16 }', size: 6 },
+  { code: 'extern struct { a: u8, b: u16, c: u8 }', size: 6 },
+  { code: 'extern struct { a: u32, b: u32 }', size: 8 },
+  { code: 'extern struct { a: u8, b: u8, c: u8, d: u8 }', size: 4 },
+  { code: 'extern struct { a: [32]u8 }', size: 32 },
+];
+let ch1_idx = 0, ch1_total = 0, ch1_correct = 0;
+function ch1_next() {
+  ch1_idx = Math.floor(Math.random() * ch1_structs.length);
+  document.getElementById('ch1_struct').textContent = ch1_structs[ch1_idx].code;
+  document.getElementById('ch1_input').value = '';
+  document.getElementById('ch1_fb').textContent = '';
+}
+function ch1_check() {
+  ch1_total++;
+  const v = parseInt(document.getElementById('ch1_input').value);
+  if (v === ch1_structs[ch1_idx].size) { ch1_correct++; document.getElementById('ch1_fb').innerHTML = '<span style="color:#10b981">Correct! Each field is padded to its alignment, total rounds to largest.</span>'; }
+  else { document.getElementById('ch1_fb').innerHTML = `<span style="color:#ef4444">Answer: ${ch1_structs[ch1_idx].size} bytes. Fields need alignment padding.</span>`; }
+  document.getElementById('ch1_score').textContent = ch1_correct + '/' + ch1_total;
+}
+ch1_next();
+
+// Challenge 2: Alignment check
+let ch2_correct_ans = true, ch2_streak = 0, ch2_best = 0;
+const ch2_types = [{name:'u16',align:2},{name:'u32',align:4},{name:'u64',align:8},{name:'Atomic(u64)',align:8},{name:'@Vector(32,u8)',align:32}];
+function ch2_gen() {
+  const t = ch2_types[Math.floor(Math.random()*ch2_types.length)];
+  const addr = Math.floor(Math.random()*256)*2;
+  ch2_correct_ans = (addr % t.align) === 0;
+  document.getElementById('ch2_q').textContent = `Address 0x${addr.toString(16).toUpperCase().padStart(4,'0')} for type ${t.name} (alignment: ${t.align})?`;
+  document.getElementById('ch2_fb').textContent = '';
+}
+function ch2_answer(v) {
+  if (v === ch2_correct_ans) { ch2_streak++; if(ch2_streak>ch2_best)ch2_best=ch2_streak; document.getElementById('ch2_fb').innerHTML='<span style="color:#10b981">Correct!</span>'; }
+  else { ch2_streak=0; document.getElementById('ch2_fb').innerHTML=`<span style="color:#ef4444">Wrong. Check: address % alignment == 0?</span>`; }
+  document.getElementById('ch2_streak').textContent=ch2_streak;
+  document.getElementById('ch2_best').textContent=ch2_best;
+  setTimeout(ch2_gen, 800);
+}
+ch2_gen();
+</script>
+</body>
+</html>

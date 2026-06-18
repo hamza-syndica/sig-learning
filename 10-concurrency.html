@@ -1,0 +1,460 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Module 10: Lock-Free Concurrency - Low-Level Fundamentals</title>
+<style>
+* { margin: 0; padding: 0; box-sizing: border-box; }
+body { font-family: 'JetBrains Mono', 'Fira Code', monospace; background: #0a0e17; color: #e0e6f0; min-height: 100vh; padding: 2rem; line-height: 1.7; }
+.container { max-width: 800px; margin: 0 auto; }
+.nav { display: flex; justify-content: space-between; align-items: center; margin-bottom: 2rem; }
+.nav a { color: #00d4ff; text-decoration: none; font-size: 0.9rem; }
+h1 { font-size: 1.8rem; color: #00d4ff; margin-bottom: 0.3rem; }
+h2 { font-size: 1.3rem; color: #7c3aed; margin: 2rem 0 1rem; border-bottom: 1px solid #2a3040; padding-bottom: 0.5rem; }
+h3 { font-size: 1.1rem; color: #e0e6f0; margin: 1.5rem 0 0.8rem; }
+.module-tag { color: #8892a8; font-size: 0.85rem; margin-bottom: 1.5rem; }
+p { margin-bottom: 1rem; color: #c0c8d8; }
+code { background: #1a1f2e; padding: 0.15rem 0.4rem; border-radius: 4px; font-size: 0.9em; color: #00d4ff; }
+pre { background: #0f1320; border: 1px solid #2a3040; border-radius: 8px; padding: 1.2rem; margin: 1rem 0; overflow-x: auto; font-size: 0.85rem; line-height: 1.5; }
+pre code { background: none; padding: 0; color: #e0e6f0; }
+.sig-note { background: #0f1a2e; border-left: 3px solid #00d4ff; padding: 1rem; margin: 1rem 0; border-radius: 0 8px 8px 0; }
+.sig-note strong { color: #00d4ff; }
+.danger-note { background: #1a0f0f; border-left: 3px solid #ef4444; padding: 1rem; margin: 1rem 0; border-radius: 0 8px 8px 0; }
+.danger-note strong { color: #ef4444; }
+.quiz-section { background: #12172a; border: 1px solid #2a3040; border-radius: 12px; padding: 1.5rem; margin: 2rem 0; }
+.quiz-section h3 { color: #f59e0b; margin-top: 0; }
+.question { margin: 1.5rem 0; }
+.question p { color: #e0e6f0; font-weight: bold; margin-bottom: 0.8rem; }
+.options { display: flex; flex-direction: column; gap: 0.5rem; }
+.option { background: #1a1f2e; border: 1px solid #2a3040; border-radius: 8px; padding: 0.8rem 1rem; cursor: pointer; transition: all 0.2s; }
+.option:hover { border-color: #00d4ff; }
+.option.correct { border-color: #10b981; background: #0f2922; }
+.option.wrong { border-color: #ef4444; background: #2a1a1a; }
+.option.disabled { pointer-events: none; opacity: 0.7; }
+.feedback { margin-top: 0.8rem; padding: 0.8rem; border-radius: 8px; display: none; font-size: 0.9rem; }
+.feedback.show { display: block; }
+.feedback.correct { background: #0f2922; color: #10b981; }
+.feedback.wrong { background: #2a1a1a; color: #ef4444; }
+.complete-btn { background: linear-gradient(135deg, #00d4ff, #7c3aed); border: none; color: white; padding: 1rem 2rem; border-radius: 8px; font-family: inherit; font-size: 1rem; cursor: pointer; margin-top: 2rem; display: none; font-weight: bold; }
+.complete-btn.show { display: inline-block; }
+.xp-badge { display: inline-block; background: #1a2940; color: #f59e0b; padding: 0.2rem 0.6rem; border-radius: 12px; font-size: 0.75rem; margin-left: 0.5rem; }
+.congrats { background: linear-gradient(135deg, #0f2922, #0f1a2e); border: 2px solid #10b981; border-radius: 12px; padding: 2rem; margin-top: 2rem; text-align: center; display: none; }
+.congrats h2 { color: #10b981; border: none; }
+.congrats p { color: #c0c8d8; }
+</style>
+</head>
+<body>
+<div class="container">
+  <div class="nav">
+    <a href="index.html">< Back to Course</a>
+    <span class="xp-badge">+160 XP</span>
+  </div>
+
+  <h1>Module 10: Lock-Free Concurrency</h1>
+  <p class="module-tag">MPSC channels, reference counting, thread pools, Futex, Mux/RwMux</p>
+
+  <h2>1. Locks vs Lock-Free</h2>
+  <p>Traditional concurrency uses locks (mutexes). Lock-free algorithms use atomics instead:</p>
+  <pre><code>// LOCK-BASED (Mutex):
+// + Simple to understand
+// + Hard to get wrong (if you always lock/unlock)
+// - Thread holding lock can be preempted (blocks everyone)
+// - Priority inversion possible
+// - Contention = threads sleeping/waking (expensive)
+
+mutex.lock();
+defer mutex.unlock();
+shared_data.modify();  // only one thread at a time
+
+// LOCK-FREE (Atomics):
+// + No thread can block others (progress guaranteed)
+// + No priority inversion
+// + Better performance under high contention
+// - Much harder to reason about correctness
+// - Requires careful memory ordering
+
+while (true) {
+    const old = data.load(.acquire);
+    const new = compute_new(old);
+    if (data.cmpxchg(old, new, .acq_rel, .acquire) == null) break;
+    // CAS failed, retry
+}</code></pre>
+
+  <h2>2. Sig's MPSC Channel</h2>
+  <p>Multiple Producers, Single Consumer. The backbone of Sig's pipeline architecture:</p>
+
+  <pre><code>// From src/sync/channel.zig
+// Multiple threads send packets -> one thread processes them
+//
+//   [Socket Thread 1] --send()--> |           |
+//   [Socket Thread 2] --send()--> | Channel(T)| --receive()--> [Processor]
+//   [Socket Thread 3] --send()--> |           |
+
+pub fn Channel(T: type) type {
+    return struct {
+        head: Position,     // where senders write (atomic)
+        tail: Position,     // where receiver reads (atomic)
+        closed: Atomic(bool),
+        event: std.Thread.ResetEvent,  // wake up receiver
+
+        const BLOCK_CAP = 31;  // slots per block
+
+        // Block = linked-list node containing 31 slots
+        const Buffer = struct {
+            next: Atomic(?*Buffer),
+            slots: [BLOCK_CAP]Slot,
+        };
+
+        // Each slot has an atomic state for coordination
+        const Slot = struct {
+            state: Atomic(usize),   // WRITTEN_TO | READ_FROM | DESTROYED
+            value: T,
+        };
+    };
+}</code></pre>
+
+  <h3>How send() works (lock-free!):</h3>
+  <pre><code>pub fn send(self: *Self, value: T) void {
+    // 1. Atomically claim a slot index (fetchAdd on head.index)
+    const index = self.head.index.fetchAdd(SHIFT, .monotonic);
+    const slot_idx = index % BLOCK_CAP;
+
+    // 2. Get the current block (may need to allocate new one)
+    const block = self.head.block.load(.acquire);
+
+    // 3. Write the value into the slot
+    block.slots[slot_idx].value = value;
+
+    // 4. Mark slot as WRITTEN_TO (release ordering!)
+    _ = block.slots[slot_idx].state.fetchOr(WRITTEN_TO, .release);
+    //                                              ^^^^^^^^
+    // This ensures the value write is visible before the flag
+
+    // 5. Wake up the receiver if it's sleeping
+    self.event.set();
+}</code></pre>
+
+  <h2>3. Sig's Mux and RwMux (Type-Safe Locks)</h2>
+  <p>When locks ARE appropriate, Sig uses type-safe wrappers that prevent accessing data without holding the lock:</p>
+
+  <pre><code>// Problem with raw mutexes:
+var mutex: std.Thread.Mutex = .{};
+var data: MyData = .{};  // NOTHING prevents accessing data without locking!
+// data.x = 5;  // BUG: no lock held! But compiles fine.
+
+// Sig's solution: Mux(T) wraps the data WITH the lock:
+const protected = Mux(MyData).init(.{});
+
+// You CANNOT access the data without locking:
+// protected.data.x = 5;  // COMPILE ERROR: no 'data' field!
+
+// You MUST lock first:
+const guard = protected.lock();
+defer guard.unlock();
+guard.mut().x = 5;  // OK: data only accessible via guard
+
+// RwMux: multiple readers OR one writer
+const rw = RwMux(MyData).init(.{});
+{
+    const read_guard = rw.lockShared();  // many readers allowed
+    defer read_guard.unlock();
+    const val = read_guard.get().x;  // read-only access
+}
+{
+    const write_guard = rw.lock();  // exclusive access
+    defer write_guard.unlock();
+    write_guard.mut().x = 42;  // read-write access
+}</code></pre>
+
+  <h2>4. Reference Counting (Lock-Free Lifetime)</h2>
+  <p>When multiple threads share a resource, how do you know when it's safe to destroy?</p>
+
+  <pre><code>// From src/sync/reference_counter.zig
+// Pattern: last one to release destroys the resource
+
+const ReferenceCounter = extern struct {
+    state: Atomic(u64),  // packed { refs: i32, acquirers: i32 }
+
+    // Try to get access (another thread might be destroying it)
+    pub fn acquire(self: *ReferenceCounter) bool {
+        // Atomically increment BOTH refs and acquirers
+        const prior = self.state.fetchAdd(..., .monotonic);
+        if (prior.refs > prior.acquirers) {
+            // Resource is alive - decrement acquirers, keep ref
+            self.state.fetchSub(acquirers_only, .monotonic);
+            return true;  // access granted!
+        }
+        // Resource is dead - undo everything
+        self.state.fetchSub(both, .monotonic);
+        return false;  // access denied
+    }
+
+    // Done using the resource
+    pub fn release(self: *ReferenceCounter) bool {
+        const prior = self.state.fetchSub(refs_one, .release);
+        if (prior.refs == 1) {
+            _ = self.state.load(.acquire);  // sync with other releasers
+            return true;  // YOU are the last one - destroy it!
+        }
+        return false;  // others still using it
+    }
+};
+
+// Usage in Reed-Solomon:
+pub fn deinit(self: *ReedSolomon) void {
+    if (self.rc.release()) {
+        // Last reference - safe to free the matrix
+        self.allocator.destroy(self.rc);
+        self.matrix.deinit(self.allocator);
+    }
+}</code></pre>
+
+  <h2>5. Thread Pool (Work Stealing)</h2>
+  <p>Sig uses a thread pool for parallelizing work like signature verification:</p>
+  <pre><code>// Thread pool architecture:
+// - Fixed number of worker threads (typically = CPU cores)
+// - Tasks submitted to a shared queue
+// - Workers steal tasks from each other when idle
+// - Futex used for efficient sleeping (not spin-waiting)
+
+// Usage: verify all packet signatures in parallel
+thread_pool.doWork(packets, struct {
+    fn verify(packet: *Packet) void {
+        packet.valid = Ed25519.verify(
+            packet.signature,
+            packet.message,
+            packet.pubkey,
+        );
+    }
+}.verify);
+
+// The pool distributes packets across all CPU cores
+// 1000 packets / 16 cores = ~62 verifications per core
+// Much faster than single-threaded!</code></pre>
+
+  <h2>6. Futex: Efficient Sleeping</h2>
+  <pre><code>// Problem: How does a thread sleep efficiently?
+// - Spin-waiting: burns CPU cycles (terrible for power/performance)
+// - Sleep(1ms): too coarse, adds latency
+// - Condition variables: require a mutex
+
+// Solution: Futex (Fast Userspace muTEX)
+// Sleep ONLY if an atomic value matches expected:
+//   "Sleep until *address != expected_value"
+
+// Futex.wait(addr, expected):
+//   if (*addr == expected) {
+//       put thread to sleep (OS kernel handles this)
+//   } else {
+//       return immediately (value already changed)
+//   }
+
+// Futex.wake(addr, count):
+//   wake up 'count' threads sleeping on this address
+
+// Used in Sig's thread pool:
+// Worker: "I have no work. Sleep until task_count changes."
+// Submitter: "I added a task. Wake one worker."</code></pre>
+
+  <h2>7. Putting It All Together: Gossip Pipeline</h2>
+  <pre><code>// The gossip service combines all concurrency primitives:
+//
+//  [UDP Socket Threads]  -- lock-free Channel --> [Verifier Thread Pool]
+//      (SO_REUSEPORT)           (MPSC)              (work-stealing)
+//           |                                            |
+//    recvfrom() loop                          Ed25519.verify() in parallel
+//           |                                            |
+//    Channel.send(packet)                    Channel.send(verified_packet)
+//                                                        |
+//                                                        v
+//                              [Processor Thread] -- Mux(GossipTable)
+//                                    (single consumer)
+//                                         |
+//                                    processMessage()
+//                                         |
+//                              lock table, insert/query
+//                                         |
+//                              Channel.send(response)
+//                                         |
+//                                         v
+//                              [UDP Sender Thread]
+//                                    sendto()
+
+// Key insight: each stage communicates via lock-free channels
+// The only mutex is on the GossipTable (complex data structure)
+// Everything else is lock-free for maximum throughput!</code></pre>
+
+  <!-- CHALLENGE SECTION -->
+  <h2>Challenges</h2>
+  <div class="quiz-section" style="border-color: #7c3aed;">
+    <h3 style="color: #7c3aed;">Challenge: Reference Counter Simulator</h3>
+    <p style="color:#c0c8d8;">Simulate acquire/release operations. Predict when the resource should be destroyed.</p>
+    <div style="margin:1rem 0;font-family:monospace;font-size:0.9rem;">
+      <div>refs: <span style="color:#00d4ff;font-weight:bold;" id="ch1_refs">1</span> | acquirers: <span style="color:#f59e0b;" id="ch1_acq">0</span></div>
+      <div style="margin-top:0.5rem;color:#8892a8;" id="ch1_log"></div>
+    </div>
+    <div style="display:flex;gap:0.5rem;flex-wrap:wrap;margin-top:0.5rem;">
+      <button onclick="ch1_acquire()" style="background:#0f2922;border:1px solid #10b981;color:#10b981;padding:0.5rem 1rem;border-radius:6px;cursor:pointer;font-family:inherit;">acquire()</button>
+      <button onclick="ch1_release()" style="background:#2a1a1a;border:1px solid #ef4444;color:#ef4444;padding:0.5rem 1rem;border-radius:6px;cursor:pointer;font-family:inherit;">release()</button>
+      <button onclick="ch1_reset()" style="background:#1a2940;border:none;color:#00d4ff;padding:0.5rem 1rem;border-radius:6px;cursor:pointer;font-family:inherit;">Reset</button>
+    </div>
+    <div id="ch1_fb" style="margin-top:0.8rem;font-size:0.9rem;min-height:1.5rem;"></div>
+  </div>
+
+  <!-- QUIZ -->
+  <h2>Quiz Time!</h2>
+  <div class="quiz-section">
+    <h3>Test Your Understanding</h3>
+
+    <div class="question" id="q1">
+      <p>Q1: What is the advantage of Sig's Mux(T) over a raw mutex + data?</p>
+      <div class="options">
+        <div class="option" onclick="answer(1, this, 'a')">A) You physically cannot access the data without holding the lock - the compiler enforces it</div>
+        <div class="option" onclick="answer(1, this, 'b')">B) It's faster than a raw mutex</div>
+        <div class="option" onclick="answer(1, this, 'b')">C) It automatically detects deadlocks</div>
+        <div class="option" onclick="answer(1, this, 'b')">D) It supports multiple writers simultaneously</div>
+      </div>
+      <div class="feedback" id="fb1"></div>
+    </div>
+
+    <div class="question" id="q2">
+      <p>Q2: In Sig's MPSC channel, why is <code>.release</code> used when marking a slot as WRITTEN_TO?</p>
+      <div class="options">
+        <div class="option" onclick="answer(2, this, 'b')">A) To prevent multiple senders from writing the same slot</div>
+        <div class="option" onclick="answer(2, this, 'a')">B) To ensure the value write is visible to the receiver before it sees the WRITTEN_TO flag</div>
+        <div class="option" onclick="answer(2, this, 'b')">C) To wake up the receiver thread</div>
+        <div class="option" onclick="answer(2, this, 'b')">D) Because all atomic writes must use .release</div>
+      </div>
+      <div class="feedback" id="fb2"></div>
+    </div>
+
+    <div class="question" id="q3">
+      <p>Q3: How does Sig's ReferenceCounter determine the "last one out" safely?</p>
+      <div class="options">
+        <div class="option" onclick="answer(3, this, 'b')">A) It uses a mutex to protect the count</div>
+        <div class="option" onclick="answer(3, this, 'a')">B) Atomic fetchSub returns the previous value; if refs was 1, you were the last</div>
+        <div class="option" onclick="answer(3, this, 'b')">C) A background thread checks periodically</div>
+        <div class="option" onclick="answer(3, this, 'b')">D) It uses a semaphore</div>
+      </div>
+      <div class="feedback" id="fb3"></div>
+    </div>
+
+    <div class="question" id="q4">
+      <p>Q4: What is a Futex and why is it better than spin-waiting?</p>
+      <div class="options">
+        <div class="option" onclick="answer(4, this, 'a')">A) A kernel primitive that puts a thread to sleep until an atomic value changes - uses zero CPU while sleeping</div>
+        <div class="option" onclick="answer(4, this, 'b')">B) A faster mutex implementation</div>
+        <div class="option" onclick="answer(4, this, 'b')">C) A lock-free queue</div>
+        <div class="option" onclick="answer(4, this, 'b')">D) A thread-local variable</div>
+      </div>
+      <div class="feedback" id="fb4"></div>
+    </div>
+
+    <div class="question" id="q5">
+      <p>Q5: In Sig's gossip pipeline, what is the ONLY component that uses a mutex?</p>
+      <div class="options">
+        <div class="option" onclick="answer(5, this, 'b')">A) The UDP socket</div>
+        <div class="option" onclick="answer(5, this, 'b')">B) The Channel between stages</div>
+        <div class="option" onclick="answer(5, this, 'a')">C) The GossipTable (complex shared data structure)</div>
+        <div class="option" onclick="answer(5, this, 'b')">D) The signature verification step</div>
+      </div>
+      <div class="feedback" id="fb5"></div>
+    </div>
+
+    <div class="question" id="q6">
+      <p>Q6: Why does the ReferenceCounter's acquire() increment BOTH refs and acquirers atomically?</p>
+      <div class="options">
+        <div class="option" onclick="answer(6, this, 'a')">A) To detect if the resource died between our check and our increment - acquirers tracks in-progress attempts</div>
+        <div class="option" onclick="answer(6, this, 'b')">B) For debugging purposes</div>
+        <div class="option" onclick="answer(6, this, 'b')">C) To count total access attempts</div>
+        <div class="option" onclick="answer(6, this, 'b')">D) Because packed structs require both fields to change together</div>
+      </div>
+      <div class="feedback" id="fb6"></div>
+    </div>
+  </div>
+
+  <button class="complete-btn" id="completeBtn" onclick="completeModule()">Complete Module & Earn 160 XP</button>
+
+  <div class="congrats" id="congrats">
+    <h2>Course Complete!</h2>
+    <p>You've mastered the low-level fundamentals behind the Sig project.</p>
+    <p style="margin-top: 1rem;">You now understand: bits, memory, allocators, atomics, SIMD, hashing, crypto, networking, erasure coding, and concurrency.</p>
+    <p style="margin-top: 1rem; color: #00d4ff;">Ready to dive into the Sig codebase!</p>
+  </div>
+</div>
+
+<script>
+const TOTAL_QUESTIONS = 6;
+const MODULE_ID = '10';
+const MODULE_XP = 160;
+let answered = {};
+let correctCount = 0;
+
+const EXPLANATIONS = {
+  1: 'Mux(T) hides the data behind the lock. The only way to get a pointer to the data is through guard.get() or guard.mut(), which require holding the LockGuard. This makes data races a compile error, not a runtime bug.',
+  2: 'The sender writes the value THEN sets WRITTEN_TO with .release ordering. This creates a happens-before edge: the receiver, doing an .acquire load, is guaranteed to see the value write if it sees WRITTEN_TO set.',
+  3: 'fetchSub atomically decrements and returns the PREVIOUS value. If the previous refs was 1 and acquirers was 0, then after our decrement refs is 0 - we were the last holder and it\'s safe to destroy.',
+  4: 'A Futex is a kernel-level wait/wake mechanism. futex_wait() puts the calling thread completely to sleep (using zero CPU) until another thread calls futex_wake(). Spin-waiting wastes CPU cycles and power while achieving the same result.',
+  5: 'The channels between pipeline stages are lock-free (using atomics). The signature verification uses a thread pool (work distribution, not locks). Only the GossipTable uses a Mux because it\'s a complex data structure with interleaved reads and writes.',
+  6: 'The acquirers field acts as a race-condition detector. If refs <= acquirers when we check, the resource is dead (or dying). By atomically doing both in one operation, we avoid a TOCTOU race between checking liveness and incrementing refs.',
+};
+
+function answer(qNum, el, correctness) {
+  if (answered[qNum]) return;
+  answered[qNum] = true;
+  const options = el.parentElement.querySelectorAll('.option');
+  options.forEach(o => o.classList.add('disabled'));
+  const fb = document.getElementById('fb' + qNum);
+  if (correctness === 'a') {
+    el.classList.add('correct');
+    fb.className = 'feedback show correct';
+    fb.textContent = 'Correct! ' + EXPLANATIONS[qNum];
+    correctCount++;
+  } else {
+    el.classList.add('wrong');
+    fb.className = 'feedback show wrong';
+    fb.textContent = 'Not quite. ' + EXPLANATIONS[qNum];
+    options.forEach(o => { if (o.onclick.toString().includes("'a'")) o.classList.add('correct'); });
+  }
+  if (Object.keys(answered).length === TOTAL_QUESTIONS) {
+    document.getElementById('completeBtn').classList.add('show');
+  }
+}
+
+function completeModule() {
+  const progress = JSON.parse(localStorage.getItem('sig_course_progress') || '{}');
+  progress[MODULE_ID] = { completed: true, xp: Math.round(MODULE_XP * (correctCount / TOTAL_QUESTIONS)), questionsAnswered: TOTAL_QUESTIONS, correctAnswers: correctCount, timestamp: Date.now() };
+  localStorage.setItem('sig_course_progress', JSON.stringify(progress));
+
+  // Check if all modules complete
+  const allDone = ['01','02','03','04','05','06','07','08','09','10'].every(
+    id => (progress[id] || {}).completed
+  );
+  if (allDone) {
+    document.getElementById('congrats').style.display = 'block';
+    document.getElementById('completeBtn').style.display = 'none';
+  } else {
+    window.location.href = 'index.html';
+  }
+}
+// Challenge: RefCounter simulator
+let ch1_refs=1,ch1_acq_count=0,ch1_destroyed=false;
+function ch1_update(){document.getElementById('ch1_refs').textContent=ch1_refs;document.getElementById('ch1_acq').textContent=ch1_acq_count;}
+function ch1_acquire(){
+  if(ch1_destroyed){document.getElementById('ch1_fb').innerHTML='<span style="color:#ef4444">Resource is destroyed! acquire() returns false.</span>';return;}
+  ch1_refs++;ch1_acq_count++;
+  if(ch1_refs>ch1_acq_count){ch1_acq_count--;ch1_update();document.getElementById('ch1_fb').innerHTML='<span style="color:#10b981">acquire() -> true. Access granted.</span>';}
+  else{ch1_refs--;ch1_acq_count--;ch1_update();document.getElementById('ch1_fb').innerHTML='<span style="color:#ef4444">acquire() -> false. Resource already dead.</span>';}
+}
+function ch1_release(){
+  if(ch1_destroyed){document.getElementById('ch1_fb').innerHTML='<span style="color:#ef4444">Already destroyed! Double-free bug!</span>';return;}
+  if(ch1_refs<=0){document.getElementById('ch1_fb').innerHTML='<span style="color:#ef4444">No refs to release!</span>';return;}
+  ch1_refs--;ch1_update();
+  if(ch1_refs===0){ch1_destroyed=true;document.getElementById('ch1_fb').innerHTML='<span style="color:#f59e0b">release() -> true. YOU must destroy the resource now! (last ref)</span>';document.getElementById('ch1_log').textContent='[DESTROYED]';}
+  else{document.getElementById('ch1_fb').innerHTML='<span style="color:#8892a8">release() -> false. Others still using it.</span>';}
+}
+function ch1_reset(){ch1_refs=1;ch1_acq_count=0;ch1_destroyed=false;ch1_update();document.getElementById('ch1_fb').textContent='';document.getElementById('ch1_log').textContent='';}
+</script>
+</body>
+</html>

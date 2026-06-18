@@ -1,0 +1,591 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Module 01: Bits & Bytes - Low-Level Fundamentals</title>
+<style>
+* { margin: 0; padding: 0; box-sizing: border-box; }
+body {
+  font-family: 'JetBrains Mono', 'Fira Code', monospace;
+  background: #0a0e17;
+  color: #e0e6f0;
+  min-height: 100vh;
+  padding: 2rem;
+  line-height: 1.7;
+}
+.container { max-width: 800px; margin: 0 auto; }
+.nav { display: flex; justify-content: space-between; align-items: center; margin-bottom: 2rem; }
+.nav a { color: #00d4ff; text-decoration: none; font-size: 0.9rem; }
+.nav a:hover { text-decoration: underline; }
+h1 { font-size: 1.8rem; color: #00d4ff; margin-bottom: 0.3rem; }
+h2 { font-size: 1.3rem; color: #7c3aed; margin: 2rem 0 1rem; border-bottom: 1px solid #2a3040; padding-bottom: 0.5rem; }
+h3 { font-size: 1.1rem; color: #e0e6f0; margin: 1.5rem 0 0.8rem; }
+.module-tag { color: #8892a8; font-size: 0.85rem; margin-bottom: 1.5rem; }
+p { margin-bottom: 1rem; color: #c0c8d8; }
+code {
+  background: #1a1f2e;
+  padding: 0.15rem 0.4rem;
+  border-radius: 4px;
+  font-size: 0.9em;
+  color: #00d4ff;
+}
+pre {
+  background: #0f1320;
+  border: 1px solid #2a3040;
+  border-radius: 8px;
+  padding: 1.2rem;
+  margin: 1rem 0;
+  overflow-x: auto;
+  font-size: 0.85rem;
+  line-height: 1.5;
+}
+pre code { background: none; padding: 0; color: #e0e6f0; }
+.comment { color: #6a7a8a; }
+.keyword { color: #7c3aed; }
+.type { color: #00d4ff; }
+.string { color: #10b981; }
+.number { color: #f59e0b; }
+.sig-note {
+  background: #0f1a2e;
+  border-left: 3px solid #00d4ff;
+  padding: 1rem;
+  margin: 1rem 0;
+  border-radius: 0 8px 8px 0;
+}
+.sig-note strong { color: #00d4ff; }
+.quiz-section {
+  background: #12172a;
+  border: 1px solid #2a3040;
+  border-radius: 12px;
+  padding: 1.5rem;
+  margin: 2rem 0;
+}
+.quiz-section h3 { color: #f59e0b; margin-top: 0; }
+.question { margin: 1.5rem 0; }
+.question p { color: #e0e6f0; font-weight: bold; margin-bottom: 0.8rem; }
+.options { display: flex; flex-direction: column; gap: 0.5rem; }
+.option {
+  background: #1a1f2e;
+  border: 1px solid #2a3040;
+  border-radius: 8px;
+  padding: 0.8rem 1rem;
+  cursor: pointer;
+  transition: all 0.2s;
+}
+.option:hover { border-color: #00d4ff; }
+.option.correct { border-color: #10b981; background: #0f2922; }
+.option.wrong { border-color: #ef4444; background: #2a1a1a; }
+.option.disabled { pointer-events: none; opacity: 0.7; }
+.feedback {
+  margin-top: 0.8rem;
+  padding: 0.8rem;
+  border-radius: 8px;
+  display: none;
+  font-size: 0.9rem;
+}
+.feedback.show { display: block; }
+.feedback.correct { background: #0f2922; color: #10b981; }
+.feedback.wrong { background: #2a1a1a; color: #ef4444; }
+.complete-btn {
+  background: linear-gradient(135deg, #00d4ff, #7c3aed);
+  border: none;
+  color: white;
+  padding: 1rem 2rem;
+  border-radius: 8px;
+  font-family: inherit;
+  font-size: 1rem;
+  cursor: pointer;
+  margin-top: 2rem;
+  display: none;
+  font-weight: bold;
+}
+.complete-btn.show { display: inline-block; }
+.complete-btn:hover { opacity: 0.9; }
+.interactive-box {
+  background: #0f1320;
+  border: 1px solid #2a3040;
+  border-radius: 8px;
+  padding: 1.2rem;
+  margin: 1rem 0;
+}
+.interactive-box label { color: #8892a8; font-size: 0.8rem; display: block; margin-bottom: 0.5rem; }
+.interactive-box input {
+  background: #1a1f2e;
+  border: 1px solid #2a3040;
+  color: #e0e6f0;
+  padding: 0.5rem;
+  border-radius: 4px;
+  font-family: inherit;
+  width: 100%;
+  font-size: 0.9rem;
+}
+.interactive-box .result {
+  margin-top: 0.8rem;
+  color: #00d4ff;
+  font-size: 0.9rem;
+  min-height: 1.5rem;
+}
+.xp-badge {
+  display: inline-block;
+  background: #1a2940;
+  color: #f59e0b;
+  padding: 0.2rem 0.6rem;
+  border-radius: 12px;
+  font-size: 0.75rem;
+  margin-left: 0.5rem;
+}
+</style>
+</head>
+<body>
+<div class="container">
+  <div class="nav">
+    <a href="index.html">< Back to Course</a>
+    <span class="xp-badge">+100 XP</span>
+  </div>
+
+  <h1>Module 01: Bits & Bytes</h1>
+  <p class="module-tag">Binary representation, hexadecimal, bitwise operations, packed structs</p>
+
+  <!-- LESSON SECTION -->
+  <h2>1. Why Bits Matter in Sig</h2>
+  <p>The Sig validator processes millions of transactions per second. Every byte matters. The codebase uses bit-level operations everywhere:</p>
+  <ul style="margin: 1rem 0 1rem 2rem; color: #c0c8d8;">
+    <li>Packed structs to fit multiple values into a single atomic word</li>
+    <li>Bit flags for channel slot states (WRITTEN_TO, READ_FROM, DESTROYED)</li>
+    <li>Bit masks for SIMD comparison results</li>
+    <li>Bloom filter bit arrays for gossip protocol deduplication</li>
+  </ul>
+
+  <h2>2. Number Systems</h2>
+
+  <h3>Binary (Base 2)</h3>
+  <p>Computers think in binary - only 0 and 1. Each digit is a <strong>bit</strong>. 8 bits = 1 <strong>byte</strong>.</p>
+  <pre><code><span class="comment">// Binary literal in Zig uses 0b prefix</span>
+<span class="keyword">const</span> flags = <span class="number">0b0101_1010</span>;  <span class="comment">// = 90 in decimal</span>
+<span class="comment">// Each position is a power of 2:</span>
+<span class="comment">//   0  1  0  1  1  0  1  0</span>
+<span class="comment">//  128 64 32 16  8  4  2  1</span>
+<span class="comment">//   0 +64+ 0+16+ 8+ 0+ 2+ 0 = 90</span></code></pre>
+
+  <h3>Hexadecimal (Base 16)</h3>
+  <p>Hex is a compact way to write binary. Each hex digit = exactly 4 bits (a "nibble").</p>
+  <pre><code><span class="comment">// Hex literal in Zig uses 0x prefix</span>
+<span class="keyword">const</span> value = <span class="number">0xFF</span>;   <span class="comment">// = 1111_1111 in binary = 255 decimal</span>
+<span class="keyword">const</span> addr  = <span class="number">0xDEADBEEF</span>;  <span class="comment">// common debug pattern</span>
+
+<span class="comment">// Hex digits: 0-9, A=10, B=11, C=12, D=13, E=14, F=15</span>
+<span class="comment">// 0x5A = 0101_1010 = 90 decimal</span></code></pre>
+
+  <div class="interactive-box">
+    <label>Try it: Enter a decimal number (0-255) to see its binary and hex:</label>
+    <input type="number" id="decInput" min="0" max="255" placeholder="e.g. 42" oninput="convertNumber()">
+    <div class="result" id="convResult"></div>
+  </div>
+
+  <h2>3. Bitwise Operations</h2>
+  <p>These operations work on individual bits. They're the foundation of low-level programming.</p>
+
+  <h3>AND (&) - Both bits must be 1</h3>
+  <pre><code><span class="comment">// Used for: masking, checking if a bit is set</span>
+  <span class="number">1010</span>
+& <span class="number">1100</span>
+------
+  <span class="number">1000</span>   <span class="comment">// only position where BOTH are 1</span>
+
+<span class="comment">// Real Sig usage: checking if a slot was read</span>
+<span class="keyword">if</span> (slot.state.load(.acquire) & READ_FROM != <span class="number">0</span>) {
+    <span class="comment">// slot has been read</span>
+}</code></pre>
+
+  <h3>OR (|) - Either bit is 1</h3>
+  <pre><code><span class="comment">// Used for: setting bits, combining flags</span>
+  <span class="number">1010</span>
+| <span class="number">1100</span>
+------
+  <span class="number">1110</span>   <span class="comment">// position where EITHER is 1</span>
+
+<span class="comment">// Real Sig usage: marking a slot as written</span>
+_ = slot.state.fetchOr(WRITTEN_TO, .release);</code></pre>
+
+  <h3>XOR (^) - Bits are different</h3>
+  <pre><code><span class="comment">// Used for: toggling bits, finding differences</span>
+  <span class="number">1010</span>
+^ <span class="number">1100</span>
+------
+  <span class="number">0110</span>   <span class="comment">// positions where bits DIFFER</span></code></pre>
+
+  <h3>NOT (~) - Flip all bits</h3>
+  <pre><code><span class="comment">// Inverts every bit</span>
+~<span class="number">1010</span> = <span class="number">0101</span></code></pre>
+
+  <h3>Shifts (<< and >>)</h3>
+  <pre><code><span class="comment">// Left shift: multiply by 2^n</span>
+<span class="number">0001</span> << <span class="number">3</span> = <span class="number">1000</span>   <span class="comment">// 1 * 2^3 = 8</span>
+
+<span class="comment">// Right shift: divide by 2^n</span>
+<span class="number">1000</span> >> <span class="number">2</span> = <span class="number">0010</span>   <span class="comment">// 8 / 2^2 = 2</span>
+
+<span class="comment">// Real Sig usage: channel LAP calculation</span>
+<span class="keyword">const</span> SHIFT = <span class="number">1</span>;
+<span class="keyword">const</span> LAP = <span class="number">32</span>;  <span class="comment">// BLOCK_CAP + 1, used for index wrapping</span></code></pre>
+
+  <h2>4. Packed Structs - The Sig Secret Weapon</h2>
+  <p>Zig's <code>packed struct</code> lets you control exact bit layout. This is how Sig fits multiple values into a single atomic word.</p>
+
+  <div class="sig-note">
+    <strong>From Sig's ReferenceCounter (src/sync/reference_counter.zig):</strong>
+    <p>The reference counter packs TWO i32 values into a single u64 for atomic operations.</p>
+  </div>
+
+  <pre><code><span class="comment">// This packed struct occupies exactly 64 bits total</span>
+<span class="keyword">const</span> State = <span class="keyword">packed struct</span> {
+    refs: <span class="type">i32</span> = <span class="number">0</span>,       <span class="comment">// bits 0-31: active references</span>
+    acquirers: <span class="type">i32</span> = <span class="number">0</span>, <span class="comment">// bits 32-63: threads trying to acquire</span>
+};
+
+<span class="comment">// Can atomically operate on BOTH fields at once:</span>
+<span class="keyword">const</span> prior: State = @bitCast(self.state.fetchAdd(
+    @bitCast(State{ .acquirers = <span class="number">1</span>, .refs = <span class="number">1</span> }),
+    .monotonic,
+));
+
+<span class="comment">// This is equivalent to:</span>
+<span class="comment">//   atomically { refs += 1; acquirers += 1; }</span>
+<span class="comment">// But done as a SINGLE atomic u64 add!</span></code></pre>
+
+  <p>Another example from the ThreadPool:</p>
+  <pre><code><span class="comment">// Packs idle count, spawned count, and state into 32 bits</span>
+<span class="keyword">const</span> Sync = <span class="keyword">packed struct</span>(<span class="type">u32</span>) {
+    idle: <span class="type">u14</span> = <span class="number">0</span>,      <span class="comment">// bits 0-13</span>
+    spawned: <span class="type">u14</span> = <span class="number">0</span>,   <span class="comment">// bits 14-27</span>
+    state: <span class="type">enum(u2)</span> {   <span class="comment">// bits 28-29</span>
+        pending,
+        waking,
+        signaled,
+        zig: <span class="type">u2</span> = <span class="number">3</span>,
+    } = .pending,
+    unused: <span class="type">u2</span> = <span class="number">0</span>,    <span class="comment">// bits 30-31</span>
+};</code></pre>
+
+  <h2>5. Bit Flags Pattern</h2>
+  <p>Sig's channel uses individual bits as boolean flags within a <code>usize</code>:</p>
+  <pre><code><span class="comment">// From src/sync/channel.zig</span>
+<span class="keyword">const</span> WRITTEN_TO: <span class="type">usize</span> = <span class="number">0b01</span>;   <span class="comment">// bit 0</span>
+<span class="keyword">const</span> READ_FROM:  <span class="type">usize</span> = <span class="number">0b10</span>;   <span class="comment">// bit 1</span>
+<span class="keyword">const</span> DESTROYED:  <span class="type">usize</span> = <span class="number">0b100</span>;  <span class="comment">// bit 2</span>
+
+<span class="comment">// Check if written: AND with mask, check non-zero</span>
+<span class="keyword">if</span> (state & WRITTEN_TO != <span class="number">0</span>) { ... }
+
+<span class="comment">// Set the written flag: OR the bit in</span>
+state |= WRITTEN_TO;
+
+<span class="comment">// Check BOTH written AND read:</span>
+<span class="keyword">if</span> (state & (WRITTEN_TO | READ_FROM) == (WRITTEN_TO | READ_FROM)) { ... }
+
+<span class="comment">// Clear a flag: AND with inverted mask</span>
+state &= ~WRITTEN_TO;</code></pre>
+
+  <h2>6. @ctz and @clz - Counting Zeros</h2>
+  <p>Sig uses these built-in functions for fast bit scanning, especially in SIMD comparison results:</p>
+  <pre><code><span class="comment">// @ctz = Count Trailing Zeros (from the right)</span>
+@ctz(<span class="number">0b0100_1000</span>) = <span class="number">3</span>   <span class="comment">// 3 zeros before first 1 from right</span>
+
+<span class="comment">// @clz = Count Leading Zeros (from the left)</span>
+@clz(<span class="number">0b0000_0100</span>) = <span class="number">5</span>   <span class="comment">// 5 zeros before first 1 from left (in u8)</span>
+
+<span class="comment">// Real usage: finding first different byte between two pubkeys</span>
+<span class="keyword">const</span> diff_mask: <span class="type">u32</span> = @bitCast(xx != yy);  <span class="comment">// SIMD compare</span>
+<span class="keyword">const</span> first_diff = @ctz(diff_mask);  <span class="comment">// index of first difference</span></code></pre>
+
+  <!-- CHALLENGE SECTION -->
+  <h2>Challenges</h2>
+  <div class="quiz-section" style="border-color: #7c3aed;">
+    <h3 style="color: #7c3aed;">Challenge 1: Bit Flag Decoder</h3>
+    <p style="color:#c0c8d8;">A channel slot's state is a number. Decode which flags are set (like Sig's channel does).</p>
+    <p style="color:#8892a8; font-size:0.8rem;">WRITTEN_TO=0b001, READ_FROM=0b010, DESTROYED=0b100</p>
+    <div style="margin:1rem 0;">
+      <span style="color:#8892a8;">State value:</span>
+      <span style="color:#f59e0b;font-size:1.3rem;font-weight:bold;" id="ch1_val"></span>
+      <span style="color:#8892a8;margin-left:1rem;" id="ch1_bin"></span>
+    </div>
+    <div style="display:flex;gap:0.5rem;flex-wrap:wrap;">
+      <button onclick="ch1_toggle('w')" id="ch1_w" style="background:#1a1f2e;border:1px solid #2a3040;color:#e0e6f0;padding:0.5rem 1rem;border-radius:6px;cursor:pointer;font-family:inherit;">WRITTEN_TO</button>
+      <button onclick="ch1_toggle('r')" id="ch1_r" style="background:#1a1f2e;border:1px solid #2a3040;color:#e0e6f0;padding:0.5rem 1rem;border-radius:6px;cursor:pointer;font-family:inherit;">READ_FROM</button>
+      <button onclick="ch1_toggle('d')" id="ch1_d" style="background:#1a1f2e;border:1px solid #2a3040;color:#e0e6f0;padding:0.5rem 1rem;border-radius:6px;cursor:pointer;font-family:inherit;">DESTROYED</button>
+      <button onclick="ch1_check()" style="background:#7c3aed;border:none;color:white;padding:0.5rem 1rem;border-radius:6px;cursor:pointer;font-family:inherit;">Check</button>
+      <button onclick="ch1_next()" style="background:#1a2940;border:none;color:#00d4ff;padding:0.5rem 1rem;border-radius:6px;cursor:pointer;font-family:inherit;">Next</button>
+    </div>
+    <div id="ch1_fb" style="margin-top:0.8rem;font-size:0.9rem;min-height:1.5rem;"></div>
+    <div style="margin-top:0.5rem;color:#8892a8;font-size:0.8rem;">Score: <span id="ch1_score">0</span>/0</div>
+  </div>
+
+  <div class="quiz-section" style="border-color: #7c3aed; margin-top:1rem;">
+    <h3 style="color: #7c3aed;">Challenge 2: Bit Manipulation Speed Round</h3>
+    <p style="color:#c0c8d8;">Solve bitwise operations as fast as you can! Type the decimal result.</p>
+    <div style="margin:1rem 0;">
+      <p style="color:#00d4ff;font-size:1.2rem;font-weight:bold;" id="ch2_q"></p>
+    </div>
+    <div style="display:flex;gap:0.5rem;align-items:center;">
+      <input type="number" id="ch2_input" style="background:#1a1f2e;border:1px solid #2a3040;color:#e0e6f0;padding:0.5rem;border-radius:4px;font-family:inherit;width:100px;" placeholder="Answer">
+      <button onclick="ch2_check()" style="background:#7c3aed;border:none;color:white;padding:0.5rem 1rem;border-radius:6px;cursor:pointer;font-family:inherit;">Submit</button>
+      <button onclick="ch2_skip()" style="background:#1a2940;border:none;color:#00d4ff;padding:0.5rem 1rem;border-radius:6px;cursor:pointer;font-family:inherit;">Skip</button>
+    </div>
+    <div id="ch2_fb" style="margin-top:0.8rem;font-size:0.9rem;min-height:1.5rem;"></div>
+    <div style="margin-top:0.5rem;color:#8892a8;font-size:0.8rem;">Streak: <span id="ch2_streak">0</span> | Best: <span id="ch2_best">0</span></div>
+  </div>
+
+  <div class="quiz-section" style="border-color: #7c3aed; margin-top:1rem;">
+    <h3 style="color: #7c3aed;">Challenge 3: Build a Packed Struct</h3>
+    <p style="color:#c0c8d8;">Given a target u32 value, set the fields of a packed struct to produce it. Think like Sig's ReferenceCounter!</p>
+    <p style="color:#8892a8; font-size:0.8rem;">packed struct(u32) { low: u16, high: u16 }</p>
+    <div style="margin:1rem 0;">
+      <span style="color:#8892a8;">Target u32:</span>
+      <span style="color:#f59e0b;font-size:1.2rem;font-weight:bold;" id="ch3_target"></span>
+      <span style="color:#8892a8;margin-left:0.5rem;" id="ch3_hex"></span>
+    </div>
+    <div style="display:flex;gap:0.5rem;align-items:center;flex-wrap:wrap;">
+      <label style="color:#10b981;font-size:0.85rem;">low (u16):</label>
+      <input type="number" id="ch3_low" min="0" max="65535" style="background:#1a1f2e;border:1px solid #2a3040;color:#e0e6f0;padding:0.4rem;border-radius:4px;font-family:inherit;width:80px;">
+      <label style="color:#10b981;font-size:0.85rem;">high (u16):</label>
+      <input type="number" id="ch3_high" min="0" max="65535" style="background:#1a1f2e;border:1px solid #2a3040;color:#e0e6f0;padding:0.4rem;border-radius:4px;font-family:inherit;width:80px;">
+      <button onclick="ch3_check()" style="background:#7c3aed;border:none;color:white;padding:0.5rem 1rem;border-radius:6px;cursor:pointer;font-family:inherit;">Check</button>
+      <button onclick="ch3_next()" style="background:#1a2940;border:none;color:#00d4ff;padding:0.5rem 1rem;border-radius:6px;cursor:pointer;font-family:inherit;">Next</button>
+    </div>
+    <div id="ch3_fb" style="margin-top:0.8rem;font-size:0.9rem;min-height:1.5rem;"></div>
+  </div>
+
+  <!-- QUIZ SECTION -->
+  <h2>Quiz Time!</h2>
+  <div class="quiz-section">
+    <h3>Test Your Understanding</h3>
+
+    <div class="question" id="q1">
+      <p>Q1: What is <code>0b1010 & 0b1100</code> in binary?</p>
+      <div class="options">
+        <div class="option" onclick="answer(1, this, 'b')">A) 0b1110</div>
+        <div class="option" onclick="answer(1, this, 'a')">B) 0b1000</div>
+        <div class="option" onclick="answer(1, this, 'b')">C) 0b0110</div>
+        <div class="option" onclick="answer(1, this, 'b')">D) 0b1010</div>
+      </div>
+      <div class="feedback" id="fb1"></div>
+    </div>
+
+    <div class="question" id="q2">
+      <p>Q2: In Sig's channel, how would you check if a slot has been BOTH written to AND destroyed?</p>
+      <div class="options">
+        <div class="option" onclick="answer(2, this, 'b')">A) state & WRITTEN_TO & DESTROYED</div>
+        <div class="option" onclick="answer(2, this, 'a')">B) state & (WRITTEN_TO | DESTROYED) == (WRITTEN_TO | DESTROYED)</div>
+        <div class="option" onclick="answer(2, this, 'b')">C) state | WRITTEN_TO | DESTROYED</div>
+        <div class="option" onclick="answer(2, this, 'b')">D) state == WRITTEN_TO + DESTROYED</div>
+      </div>
+      <div class="feedback" id="fb2"></div>
+    </div>
+
+    <div class="question" id="q3">
+      <p>Q3: Why does Sig's ReferenceCounter use a <code>packed struct(u64)</code> with two i32 fields?</p>
+      <div class="options">
+        <div class="option" onclick="answer(3, this, 'b')">A) To save memory by using smaller types</div>
+        <div class="option" onclick="answer(3, this, 'b')">B) Because Zig requires packed structs for all atomics</div>
+        <div class="option" onclick="answer(3, this, 'a')">C) To atomically modify both refs and acquirers in a single operation</div>
+        <div class="option" onclick="answer(3, this, 'b')">D) For better cache alignment</div>
+      </div>
+      <div class="feedback" id="fb3"></div>
+    </div>
+
+    <div class="question" id="q4">
+      <p>Q4: What does <code>@ctz(0b0010_0000)</code> return?</p>
+      <div class="options">
+        <div class="option" onclick="answer(4, this, 'b')">A) 2</div>
+        <div class="option" onclick="answer(4, this, 'a')">B) 5</div>
+        <div class="option" onclick="answer(4, this, 'b')">C) 3</div>
+        <div class="option" onclick="answer(4, this, 'b')">D) 6</div>
+      </div>
+      <div class="feedback" id="fb4"></div>
+    </div>
+
+    <div class="question" id="q5">
+      <p>Q5: In a packed struct, what determines the total size of the struct?</p>
+      <div class="options">
+        <div class="option" onclick="answer(5, this, 'b')">A) The largest field</div>
+        <div class="option" onclick="answer(5, this, 'a')">B) The sum of all field bit widths</div>
+        <div class="option" onclick="answer(5, this, 'b')">C) Always 64 bits</div>
+        <div class="option" onclick="answer(5, this, 'b')">D) The alignment requirement of the platform</div>
+      </div>
+      <div class="feedback" id="fb5"></div>
+    </div>
+
+    <div class="question" id="q6">
+      <p>Q6: How do you SET bit 2 without changing other bits? (bit 2 = value 4 = 0b100)</p>
+      <div class="options">
+        <div class="option" onclick="answer(6, this, 'b')">A) value = value & 0b100</div>
+        <div class="option" onclick="answer(6, this, 'a')">B) value = value | 0b100</div>
+        <div class="option" onclick="answer(6, this, 'b')">C) value = value ^ 0b100</div>
+        <div class="option" onclick="answer(6, this, 'b')">D) value = value << 2</div>
+      </div>
+      <div class="feedback" id="fb6"></div>
+    </div>
+
+    <div class="question" id="q7">
+      <p>Q7: What is <code>0xA5</code> in binary?</p>
+      <div class="options">
+        <div class="option" onclick="answer(7, this, 'a')">A) 1010_0101</div>
+        <div class="option" onclick="answer(7, this, 'b')">B) 0101_1010</div>
+        <div class="option" onclick="answer(7, this, 'b')">C) 1010_1010</div>
+        <div class="option" onclick="answer(7, this, 'b')">D) 0101_0101</div>
+      </div>
+      <div class="feedback" id="fb7"></div>
+    </div>
+  </div>
+
+  <button class="complete-btn" id="completeBtn" onclick="completeModule()">Complete Module & Earn 100 XP</button>
+</div>
+
+<script>
+const TOTAL_QUESTIONS = 7;
+const MODULE_ID = '01';
+const MODULE_XP = 100;
+let answered = {};
+let correctCount = 0;
+
+const EXPLANATIONS = {
+  1: 'AND requires BOTH bits to be 1. Position 3: 1&1=1, Position 2: 0&1=0, Position 1: 1&0=0, Position 0: 0&0=0. Result: 1000.',
+  2: 'We combine the flags with OR to create a mask (0b101), then AND with state and check if ALL those bits are set. Option A only checks if ANY of those bits are set.',
+  3: 'By packing two values into a single 64-bit word, a single atomic fetchAdd can increment BOTH fields simultaneously. This avoids needing locks or multiple atomic operations.',
+  4: '@ctz counts trailing zeros from the right. 0b0010_0000 has 5 zeros before the first 1 bit from the right.',
+  5: 'In a packed struct, fields are placed consecutively with no padding. The total size is the exact sum of all field widths in bits.',
+  6: 'OR (|) sets bits to 1 without affecting other bits. If the bit is already 1, OR keeps it 1. If it is 0, OR sets it to 1.',
+  7: '0xA = 1010, 0x5 = 0101. Put them together: 1010_0101. Each hex digit maps to exactly 4 binary digits.',
+};
+
+function answer(qNum, el, correctness) {
+  if (answered[qNum]) return;
+  answered[qNum] = true;
+
+  const options = el.parentElement.querySelectorAll('.option');
+  options.forEach(o => o.classList.add('disabled'));
+
+  const fb = document.getElementById('fb' + qNum);
+  if (correctness === 'a') {
+    el.classList.add('correct');
+    fb.className = 'feedback show correct';
+    fb.textContent = 'Correct! ' + EXPLANATIONS[qNum];
+    correctCount++;
+  } else {
+    el.classList.add('wrong');
+    fb.className = 'feedback show wrong';
+    fb.textContent = 'Not quite. ' + EXPLANATIONS[qNum];
+    // highlight correct
+    options.forEach(o => { if (o.onclick.toString().includes("'a'")) o.classList.add('correct'); });
+  }
+
+  if (Object.keys(answered).length === TOTAL_QUESTIONS) {
+    document.getElementById('completeBtn').classList.add('show');
+  }
+}
+
+function completeModule() {
+  const progress = JSON.parse(localStorage.getItem('sig_course_progress') || '{}');
+  progress[MODULE_ID] = {
+    completed: true,
+    xp: Math.round(MODULE_XP * (correctCount / TOTAL_QUESTIONS)),
+    questionsAnswered: TOTAL_QUESTIONS,
+    correctAnswers: correctCount,
+    timestamp: Date.now()
+  };
+  localStorage.setItem('sig_course_progress', JSON.stringify(progress));
+  window.location.href = 'index.html';
+}
+
+function convertNumber() {
+  const val = parseInt(document.getElementById('decInput').value);
+  if (isNaN(val) || val < 0 || val > 255) {
+    document.getElementById('convResult').textContent = '';
+    return;
+  }
+  const bin = val.toString(2).padStart(8, '0');
+  const hex = val.toString(16).toUpperCase().padStart(2, '0');
+  document.getElementById('convResult').textContent =
+    `Binary: 0b${bin.slice(0,4)}_${bin.slice(4)} | Hex: 0x${hex} | Decimal: ${val}`;
+}
+
+// Challenge 1: Bit Flag Decoder
+let ch1_state = 0, ch1_selected = {w:false,r:false,d:false}, ch1_total = 0, ch1_correct = 0;
+function ch1_next() {
+  ch1_state = Math.floor(Math.random() * 8);
+  ch1_selected = {w:false,r:false,d:false};
+  document.getElementById('ch1_val').textContent = ch1_state;
+  document.getElementById('ch1_bin').textContent = '(0b' + ch1_state.toString(2).padStart(3,'0') + ')';
+  document.getElementById('ch1_fb').textContent = '';
+  ['ch1_w','ch1_r','ch1_d'].forEach(id => { document.getElementById(id).style.background = '#1a1f2e'; document.getElementById(id).style.borderColor = '#2a3040'; });
+}
+function ch1_toggle(f) {
+  ch1_selected[f] = !ch1_selected[f];
+  const id = f==='w'?'ch1_w':f==='r'?'ch1_r':'ch1_d';
+  document.getElementById(id).style.background = ch1_selected[f] ? '#1a2940' : '#1a1f2e';
+  document.getElementById(id).style.borderColor = ch1_selected[f] ? '#00d4ff' : '#2a3040';
+}
+function ch1_check() {
+  ch1_total++;
+  const correct_w = !!(ch1_state & 1), correct_r = !!(ch1_state & 2), correct_d = !!(ch1_state & 4);
+  const ok = ch1_selected.w === correct_w && ch1_selected.r === correct_r && ch1_selected.d === correct_d;
+  if (ok) { ch1_correct++; document.getElementById('ch1_fb').innerHTML = '<span style="color:#10b981">Correct! state & flag != 0 means the flag is set.</span>'; }
+  else { document.getElementById('ch1_fb').innerHTML = `<span style="color:#ef4444">Wrong. Flags set: ${correct_w?'WRITTEN_TO ':''} ${correct_r?'READ_FROM ':''} ${correct_d?'DESTROYED':''}</span>`; }
+  document.getElementById('ch1_score').textContent = ch1_correct + '/' + ch1_total;
+}
+ch1_next();
+
+// Challenge 2: Bit Manipulation Speed Round
+let ch2_answer = 0, ch2_streak = 0, ch2_best = 0;
+const ch2_ops = [
+  () => { const a=Math.floor(Math.random()*16),b=Math.floor(Math.random()*16); return [`${a} & ${b}`, a&b]; },
+  () => { const a=Math.floor(Math.random()*16),b=Math.floor(Math.random()*16); return [`${a} | ${b}`, a|b]; },
+  () => { const a=Math.floor(Math.random()*16),b=Math.floor(Math.random()*16); return [`${a} ^ ${b}`, a^b]; },
+  () => { const a=Math.floor(Math.random()*8),b=Math.floor(Math.random()*4); return [`${a} << ${b}`, a<<b]; },
+  () => { const a=Math.floor(Math.random()*64)+8,b=Math.floor(Math.random()*3)+1; return [`${a} >> ${b}`, a>>b]; },
+  () => { const v=[1,2,4,8,16,32,64,128][Math.floor(Math.random()*8)]; return [`@ctz(${v})`, Math.log2(v)]; },
+];
+function ch2_gen() {
+  const [q,a] = ch2_ops[Math.floor(Math.random()*ch2_ops.length)]();
+  document.getElementById('ch2_q').textContent = q + ' = ?';
+  ch2_answer = a;
+  document.getElementById('ch2_input').value = '';
+  document.getElementById('ch2_fb').textContent = '';
+}
+function ch2_check() {
+  const v = parseInt(document.getElementById('ch2_input').value);
+  if (v === ch2_answer) { ch2_streak++; if(ch2_streak>ch2_best)ch2_best=ch2_streak; document.getElementById('ch2_fb').innerHTML='<span style="color:#10b981">Correct!</span>'; }
+  else { ch2_streak=0; document.getElementById('ch2_fb').innerHTML=`<span style="color:#ef4444">Answer: ${ch2_answer}</span>`; }
+  document.getElementById('ch2_streak').textContent=ch2_streak;
+  document.getElementById('ch2_best').textContent=ch2_best;
+  setTimeout(ch2_gen, 800);
+}
+function ch2_skip() { document.getElementById('ch2_fb').innerHTML=`<span style="color:#f59e0b">Answer was: ${ch2_answer}</span>`; ch2_streak=0; document.getElementById('ch2_streak').textContent=0; setTimeout(ch2_gen,800); }
+ch2_gen();
+document.getElementById('ch2_input').addEventListener('keydown', e => { if(e.key==='Enter') ch2_check(); });
+
+// Challenge 3: Packed Struct
+let ch3_target = 0;
+function ch3_next() {
+  ch3_target = Math.floor(Math.random() * 0xFFFFFFFF);
+  document.getElementById('ch3_target').textContent = ch3_target;
+  document.getElementById('ch3_hex').textContent = '(0x' + ch3_target.toString(16).toUpperCase().padStart(8,'0') + ')';
+  document.getElementById('ch3_low').value = '';
+  document.getElementById('ch3_high').value = '';
+  document.getElementById('ch3_fb').textContent = '';
+}
+function ch3_check() {
+  const low = parseInt(document.getElementById('ch3_low').value) || 0;
+  const high = parseInt(document.getElementById('ch3_high').value) || 0;
+  const result = (low & 0xFFFF) | ((high & 0xFFFF) << 16);
+  if (result === ch3_target) {
+    document.getElementById('ch3_fb').innerHTML = '<span style="color:#10b981">Correct! low occupies bits 0-15, high occupies bits 16-31. Combined: (high << 16) | low</span>';
+  } else {
+    document.getElementById('ch3_fb').innerHTML = `<span style="color:#ef4444">Got ${result} (0x${result.toString(16).toUpperCase()}). Hint: low = target & 0xFFFF, high = target >> 16</span>`;
+  }
+}
+ch3_next();
+</script>
+</body>
+</html>
