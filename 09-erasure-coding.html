@@ -129,18 +129,18 @@ If B is lost: B = P XOR A = 1 1 0 1 1 0 1 1 XOR 1 0 1 1 0 0 1 0 = 0 1 1 0 1 0 0 
     total_shard_count: usize,   // 64 total
     matrix: Matrix,             // encoding matrix (Vandermonde-derived)
 
-    pub fn init(allocator: Allocator, data: usize, parity: usize) !ReedSolomon {
+    pub fn init(allocator: Allocator, data_shards: usize, parity_shards: usize) !ReedSolomon {
         // Validation
-        if (data == 0) return error.TooFewDataShards;
-        if (parity == 0) return error.TooFewParityShards;
-        if (data + parity > 256) return error.TooManyShards;  // GF(2^8) limit!
+        if (data_shards == 0) return error.TooFewDataShards;
+        if (parity_shards == 0) return error.TooFewParityShards;
+        if (data_shards + parity_shards > 256) return error.TooManyShards;  // GF(2^8) limit!
 
         // Build encoding matrix from Vandermonde matrix
-        const vandermonde = try Matrix.initVandermonde(allocator, data + parity, data);
+        const vandermonde = try Matrix.initVandermonde(allocator, data_shards + parity_shards, data_shards);
         defer vandermonde.deinit(allocator);
 
         // Normalize so top part is identity matrix
-        const top = try vandermonde.subMatrix(allocator, 0, 0, data, data);
+        const top = try vandermonde.subMatrix(allocator, 0, 0, data_shards, data_shards);
         defer top.deinit(allocator);
         const inverted = try top.invert(allocator);
         defer inverted.deinit(allocator);

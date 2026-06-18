@@ -82,7 +82,7 @@ pre code { background: none; padding: 0; color: #e0e6f0; }
     "instruction operands"      // The assembly template
     : [output] "=constraint" (variable),  // Output operands
     : [input] "constraint" (variable),    // Input operands
-    : "clobber1", "clobber2"              // Registers modified
+    : .{ .clobber1 = true, .clobber2 = true }  // Registers modified
 );</code></pre>
 
   <h3>Key Concepts:</h3>
@@ -119,7 +119,7 @@ fn rdtsc() u64 {
         : [lo] "={eax}" (lo),
           [hi] "={edx}" (hi),
         :
-        : "eax", "edx",
+        : .{ .eax = true, .edx = true }
     );
     return (@as(u64, hi) << 32) | @as(u64, lo);
 }
@@ -169,7 +169,7 @@ fn cpuid(leaf: u32) CpuidResult {
           [edx] "={edx}" (edx),
         : [leaf] "{eax}" (leaf),
           [ecx_in] "{ecx}" (@as(u32, 0)),
-        : "eax", "ebx", "ecx", "edx",
+        : .{ .eax = true, .ebx = true, .ecx = true, .edx = true }
     );
     return .{ .eax = eax, .ebx = ebx, .ecx = ecx, .edx = edx };
 }
@@ -213,7 +213,7 @@ fn manual_ctz(value: u64) u64 {
     return asm ("tzcnt %[val], %[ret]"
         : [ret] "=r" (-> u64),
         : [val] "r" (value),
-        : "cc",  // clobbers condition flags
+        : .{ .cc = true }  // clobbers condition flags
     );
 }
 
@@ -252,17 +252,17 @@ const std = @import("std");
 
 /// Load fence: no later load can be reordered before this point
 fn lfence() void {
-    asm volatile ("lfence" ::: "memory");
+    asm volatile ("lfence" ::: .{ .memory = true });
 }
 
 /// Store fence: no earlier store can be reordered after this point
 fn sfence() void {
-    asm volatile ("sfence" ::: "memory");
+    asm volatile ("sfence" ::: .{ .memory = true });
 }
 
 /// Full fence: no load or store can cross this barrier in either direction
 fn mfence() void {
-    asm volatile ("mfence" ::: "memory");
+    asm volatile ("mfence" ::: .{ .memory = true });
 }
 
 pub fn main() void {
@@ -307,7 +307,7 @@ fn manual_popcnt(value: u64) u64 {
     return asm ("popcnt %[val], %[ret]"
         : [ret] "=r" (-> u64),
         : [val] "r" (value),
-        : "cc",
+        : .{ .cc = true }
     );
 }
 
@@ -340,20 +340,20 @@ EOF</div>
   </div>
 
   <h2>4. Constraint Reference</h2>
-  <pre><code>Constraint   Meaning
+  <pre><code>Constraint        Meaning
 ──────────────────────────────────────
-"={eax}"     Output: result goes in EAX
-"={edx}"     Output: result goes in EDX
-"{eax}"      Input: value is in EAX
-"{edi}"      Input: value is in EDI
-"r"          Any general-purpose register
-"m"          Memory operand (address)
-"i"          Immediate integer constant
-"cc"         Clobbers condition code (flags)
-"memory"     Clobbers memory (prevents reordering)</code></pre>
+"={eax}"          Output: result goes in EAX
+"={edx}"          Output: result goes in EDX
+"{eax}"           Input: value is in EAX
+"{edi}"           Input: value is in EDI
+"r"               Any general-purpose register
+"m"               Memory operand (address)
+"i"               Immediate integer constant
+.{ .cc = true }   Clobbers condition code (flags)
+.{ .memory = true } Clobbers memory (prevents reordering)</code></pre>
 
   <div class="sig-note">
-    <strong>Important:</strong> The <code>"memory"</code> clobber is crucial for fence instructions. Without it, the compiler might move loads/stores across your fence, defeating its purpose.
+    <strong>Important:</strong> The <code>.{ .memory = true }</code> clobber is crucial for fence instructions. Without it, the compiler might move loads/stores across your fence, defeating its purpose.
   </div>
 
   <!-- CHALLENGES -->
@@ -387,7 +387,7 @@ EOF</div>
     </div>
 
     <div class="question" id="q2">
-      <p>Q2: What does the clobber <code>"memory"</code> tell the compiler?</p>
+      <p>Q2: What does the clobber <code>.{ .memory = true }</code> tell the compiler?</p>
       <div class="options">
         <div class="option" onclick="answer(2, this, 'a')">A) This assembly may read or write arbitrary memory, so don't cache values in registers across this point</div>
         <div class="option" onclick="answer(2, this, 'b')">B) The assembly allocates memory from the heap</div>
@@ -444,13 +444,13 @@ function copyCmd(el) {
 
 // Challenge: Match inline asm to description
 const ch1_problems = [
-  { code: 'asm volatile ("rdtsc"\n  : "={eax}" (lo), "={edx}" (hi)\n  ::: "eax", "edx");', choices: ['Read CPU cycle counter', 'Read CPU temperature', 'Read memory address', 'Read disk sector'], correct: 0 },
-  { code: 'asm volatile ("mfence" ::: "memory");', choices: ['Full memory barrier - no reordering across', 'Flush CPU cache', 'Lock a mutex', 'Allocate a page'], correct: 0 },
-  { code: 'asm ("popcnt %[val], %[ret]"\n  : [ret] "=r" (-> u64)\n  : [val] "r" (x)\n  : "cc");', choices: ['Count set bits in x', 'Count trailing zeros', 'Count leading zeros', 'Byte-swap x'], correct: 0 },
-  { code: 'asm ("tzcnt %[val], %[ret]"\n  : [ret] "=r" (-> u64)\n  : [val] "r" (x)\n  : "cc");', choices: ['Count set bits', 'Find first set bit from right', 'Find first set bit from left', 'Reverse all bits'], correct: 1 },
-  { code: 'asm volatile ("cpuid"\n  : "={eax}" (a), "={ebx}" (b),\n    "={ecx}" (c), "={edx}" (d)\n  : "{eax}" (leaf), "{ecx}" (0)\n  ::: "eax","ebx","ecx","edx");', choices: ['Query CPU features/info', 'Reset the CPU', 'Enable AVX mode', 'Switch to kernel mode'], correct: 0 },
-  { code: 'asm volatile ("sfence" ::: "memory");', choices: ['Full barrier', 'Store fence - flush writes', 'Load fence - order reads', 'Serialize instruction stream'], correct: 1 },
-  { code: 'asm volatile ("lfence" ::: "memory");', choices: ['Full barrier', 'Store fence', 'Load fence - prevent speculative loads', 'Clear pipeline'], correct: 2 },
+  { code: 'asm volatile ("rdtsc"\n  : "={eax}" (lo), "={edx}" (hi)\n  ::: .{ .eax = true, .edx = true });', choices: ['Read CPU cycle counter', 'Read CPU temperature', 'Read memory address', 'Read disk sector'], correct: 0 },
+  { code: 'asm volatile ("mfence" ::: .{ .memory = true });', choices: ['Full memory barrier - no reordering across', 'Flush CPU cache', 'Lock a mutex', 'Allocate a page'], correct: 0 },
+  { code: 'asm ("popcnt %[val], %[ret]"\n  : [ret] "=r" (-> u64)\n  : [val] "r" (x)\n  : .{ .cc = true });', choices: ['Count set bits in x', 'Count trailing zeros', 'Count leading zeros', 'Byte-swap x'], correct: 0 },
+  { code: 'asm ("tzcnt %[val], %[ret]"\n  : [ret] "=r" (-> u64)\n  : [val] "r" (x)\n  : .{ .cc = true });', choices: ['Count set bits', 'Find first set bit from right', 'Find first set bit from left', 'Reverse all bits'], correct: 1 },
+  { code: 'asm volatile ("cpuid"\n  : "={eax}" (a), "={ebx}" (b),\n    "={ecx}" (c), "={edx}" (d)\n  : "{eax}" (leaf), "{ecx}" (0)\n  : .{ .eax = true, .ebx = true,\n       .ecx = true, .edx = true });', choices: ['Query CPU features/info', 'Reset the CPU', 'Enable AVX mode', 'Switch to kernel mode'], correct: 0 },
+  { code: 'asm volatile ("sfence" ::: .{ .memory = true });', choices: ['Full barrier', 'Store fence - flush writes', 'Load fence - order reads', 'Serialize instruction stream'], correct: 1 },
+  { code: 'asm volatile ("lfence" ::: .{ .memory = true });', choices: ['Full barrier', 'Store fence', 'Load fence - prevent speculative loads', 'Clear pipeline'], correct: 2 },
   { code: 'asm ("bswap %[val]"\n  : [val] "=r" (-> u64)\n  : [_] "0" (x));', choices: ['Reverse byte order (endian swap)', 'Reverse bit order', 'Rotate left', 'Circular shift'], correct: 0 },
 ];
 let ch1_idx = 0, ch1_streak = 0, ch1_best = 0;
@@ -499,7 +499,7 @@ let answered = {};
 let correctCount = 0;
 const EXPLANATIONS = {
   1: 'Without volatile, the compiler may determine the asm block has no observable effect (especially if outputs are unused) and remove it entirely. Volatile forces it to stay and execute in order.',
-  2: 'The "memory" clobber tells the compiler that the assembly might read or write to any memory location. This forces the compiler to flush all cached values from registers back to memory before the asm, and reload them after.',
+  2: 'The .{ .memory = true } clobber tells the compiler that the assembly might read or write to any memory location. This forces the compiler to flush all cached values from registers back to memory before the asm, and reload them after.',
   3: 'RDTSC is an older instruction that predates 64-bit mode. It stores the 64-bit timestamp as two 32-bit halves: EDX holds bits 63:32 and EAX holds bits 31:0. You combine them: (EDX << 32) | EAX.',
   4: 'Input constraints use curly braces around the register name: "{rdi}". Output constraints use "=" prefix: "={rdi}". The "r" constraint (without braces) means "any register, compiler picks".',
   5: 'LFENCE ensures that all prior loads complete before any subsequent load executes. On x86, this primarily prevents speculative execution of later loads. Combined with a flag/data pattern, it provides acquire semantics.',

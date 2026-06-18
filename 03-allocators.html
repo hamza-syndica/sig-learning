@@ -173,6 +173,8 @@ fn initGood(allocator: Allocator) !MyStruct {
   <p>Real Sig example from the Reed-Solomon encoder:</p>
   <pre><code>// From src/ledger/reed_solomon.zig
 pub fn init(allocator: Allocator, data_shards: usize, parity_shards: usize) !ReedSolomon {
+    const total_shards = data_shards + parity_shards;
+
     const vandermonde = try Matrix.initVandermonde(allocator, total_shards, data_shards);
     defer vandermonde.deinit(allocator);
 

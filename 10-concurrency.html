@@ -377,12 +377,7 @@ thread_pool.doWork(packets, struct {
 
   <button class="complete-btn" id="completeBtn" onclick="completeModule()">Complete Module & Earn 160 XP</button>
 
-  <div class="congrats" id="congrats">
-    <h2>Course Complete!</h2>
-    <p>You've mastered the low-level fundamentals behind the Sig project.</p>
-    <p style="margin-top: 1rem;">You now understand: bits, memory, allocators, atomics, SIMD, hashing, crypto, networking, erasure coding, and concurrency.</p>
-    <p style="margin-top: 1rem; color: #00d4ff;">Ready to dive into the Sig codebase!</p>
-  </div>
+
 </div>
 
 <script>
@@ -428,16 +423,7 @@ function completeModule() {
   progress[MODULE_ID] = { completed: true, xp: Math.round(MODULE_XP * (correctCount / TOTAL_QUESTIONS)), questionsAnswered: TOTAL_QUESTIONS, correctAnswers: correctCount, timestamp: Date.now() };
   localStorage.setItem('sig_course_progress', JSON.stringify(progress));
 
-  // Check if all modules complete
-  const allDone = ['01','02','03','04','05','06','07','08','09','10'].every(
-    id => (progress[id] || {}).completed
-  );
-  if (allDone) {
-    document.getElementById('congrats').style.display = 'block';
-    document.getElementById('completeBtn').style.display = 'none';
-  } else {
-    window.location.href = 'index.html';
-  }
+  window.location.href = 'index.html';
 }
 // Challenge: RefCounter simulator
 let ch1_refs=1,ch1_acq_count=0,ch1_destroyed=false;

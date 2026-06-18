@@ -72,11 +72,11 @@ hash("a very long string...") => 0x3FA8... (still same size)</code></pre>
   <h2>2. FNV Hash (Fowler-Noll-Vo)</h2>
   <p>Simple and fast. Used in Sig's bloom filters for position calculation:</p>
   <pre><code>// FNV-1a variant (from Sig's crypto module):
-pub fn hashWithOffset(bytes: []const u8, offset: u64) u64 {
+pub fn hashWithOffset(input: []const u8, offset: u64) u64 {
     // Start with the offset directly as the initial accumulator
     var hash: u64 = offset;
 
-    for (bytes) |byte| {
+    for (input) |byte| {
         hash ^= byte;              // XOR with next byte
         hash *%= 0x100000001b3;    // multiply by FNV prime (wrapping)
     }
