@@ -162,6 +162,10 @@ const MODULES = [
   { id: '11', file: '11-assembly-basics.html', title: 'Assembly: The CPU\'s Language', desc: 'x86-64 registers, basic instructions, MOV/ADD/CMP/JMP, LOCK prefix', xp: 180 },
   { id: '12', file: '12-assembly-memory.html', title: 'Assembly: Stack & Calls', desc: 'Stack frames, calling conventions, System V ABI, addressing modes', xp: 170 },
   { id: '13', file: '13-assembly-simd.html', title: 'Assembly: SIMD & Crypto', desc: 'SSE/AVX instructions, SHA-NI, AES-NI, how @Vector compiles', xp: 190 },
+  { id: '14', file: '14-asm-lab-first-program.html', title: 'Lab: Write & Run Assembly', desc: 'Hands-on: write, assemble, link, run real x86-64 programs with NASM', xp: 200 },
+  { id: '15', file: '15-asm-lab-compiler-output.html', title: 'Lab: Reading Compiler Output', desc: 'Use objdump and zig --emit asm to see what your code becomes', xp: 200 },
+  { id: '16', file: '16-asm-lab-inline.html', title: 'Lab: Inline Assembly in Zig', desc: 'RDTSC, CPUID, TZCNT, POPCNT - embed raw instructions in Zig', xp: 210 },
+  { id: '17', file: '17-asm-lab-debugging.html', title: 'Lab: Debugging with GDB', desc: 'Step through instructions, inspect registers, watch memory change', xp: 220 },
 ];
 
 function getProgress() {

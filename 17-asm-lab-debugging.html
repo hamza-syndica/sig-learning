@@ -1,0 +1,497 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Module 17: Assembly Lab - Debugging with GDB</title>
+<style>
+* { margin: 0; padding: 0; box-sizing: border-box; }
+body { font-family: 'JetBrains Mono', 'Fira Code', monospace; background: #0a0e17; color: #e0e6f0; min-height: 100vh; padding: 2rem; line-height: 1.7; }
+.container { max-width: 800px; margin: 0 auto; }
+.nav { display: flex; justify-content: space-between; align-items: center; margin-bottom: 2rem; }
+.nav a { color: #00d4ff; text-decoration: none; font-size: 0.9rem; }
+h1 { font-size: 1.8rem; color: #00d4ff; margin-bottom: 0.3rem; }
+h2 { font-size: 1.3rem; color: #7c3aed; margin: 2rem 0 1rem; border-bottom: 1px solid #2a3040; padding-bottom: 0.5rem; }
+h3 { font-size: 1.1rem; color: #e0e6f0; margin: 1.5rem 0 0.8rem; }
+.module-tag { color: #8892a8; font-size: 0.85rem; margin-bottom: 1.5rem; }
+p { margin-bottom: 1rem; color: #c0c8d8; }
+code { background: #1a1f2e; padding: 0.15rem 0.4rem; border-radius: 4px; font-size: 0.9em; color: #00d4ff; }
+pre { background: #0f1320; border: 1px solid #2a3040; border-radius: 8px; padding: 1.2rem; margin: 1rem 0; overflow-x: auto; font-size: 0.85rem; line-height: 1.5; }
+pre code { background: none; padding: 0; color: #e0e6f0; }
+.sig-note { background: #0f1a2e; border-left: 3px solid #00d4ff; padding: 1rem; margin: 1rem 0; border-radius: 0 8px 8px 0; }
+.sig-note strong { color: #00d4ff; }
+.lab-box { background: #0a1628; border: 2px solid #7c3aed; border-radius: 12px; padding: 1.5rem; margin: 1.5rem 0; }
+.lab-box h4 { color: #7c3aed; margin-bottom: 0.8rem; font-size: 1rem; }
+.lab-box .step { color: #10b981; font-weight: bold; margin-top: 1rem; }
+.cmd { background: #1a1f2e; border: 1px solid #2a3040; border-radius: 6px; padding: 0.8rem; margin: 0.5rem 0; position: relative; cursor: pointer; }
+.cmd::after { content: 'click to copy'; position: absolute; right: 0.5rem; top: 0.3rem; font-size: 0.65rem; color: #8892a8; }
+.cmd:hover { border-color: #00d4ff; }
+.cmd.copied::after { content: 'copied!'; color: #10b981; }
+.warn-note { background: #1a1a0f; border-left: 3px solid #f59e0b; padding: 1rem; margin: 1rem 0; border-radius: 0 8px 8px 0; }
+.warn-note strong { color: #f59e0b; }
+.quiz-section { background: #12172a; border: 1px solid #2a3040; border-radius: 12px; padding: 1.5rem; margin: 2rem 0; }
+.quiz-section h3 { color: #f59e0b; margin-top: 0; }
+.question { margin: 1.5rem 0; }
+.question p { color: #e0e6f0; font-weight: bold; margin-bottom: 0.8rem; }
+.options { display: flex; flex-direction: column; gap: 0.5rem; }
+.option { background: #1a1f2e; border: 1px solid #2a3040; border-radius: 8px; padding: 0.8rem 1rem; cursor: pointer; transition: all 0.2s; }
+.option:hover { border-color: #00d4ff; }
+.option.correct { border-color: #10b981; background: #0f2922; }
+.option.wrong { border-color: #ef4444; background: #2a1a1a; }
+.option.disabled { pointer-events: none; opacity: 0.7; }
+.feedback { margin-top: 0.8rem; padding: 0.8rem; border-radius: 8px; display: none; font-size: 0.9rem; }
+.feedback.show { display: block; }
+.feedback.correct { background: #0f2922; color: #10b981; }
+.feedback.wrong { background: #2a1a1a; color: #ef4444; }
+.complete-btn { background: linear-gradient(135deg, #00d4ff, #7c3aed); border: none; color: white; padding: 1rem 2rem; border-radius: 8px; font-family: inherit; font-size: 1rem; cursor: pointer; margin-top: 2rem; display: none; font-weight: bold; }
+.complete-btn.show { display: inline-block; }
+.xp-badge { display: inline-block; background: #1a2940; color: #f59e0b; padding: 0.2rem 0.6rem; border-radius: 12px; font-size: 0.75rem; margin-left: 0.5rem; }
+.checklist { list-style: none; margin: 1rem 0; }
+.checklist li { padding: 0.4rem 0; color: #c0c8d8; }
+.checklist li::before { content: '[ ] '; color: #8892a8; font-family: monospace; }
+.checklist li.done::before { content: '[x] '; color: #10b981; }
+</style>
+</head>
+<body>
+<div class="container">
+  <div class="nav">
+    <a href="index.html">&lt; Back to Course</a>
+    <span class="xp-badge">+220 XP</span>
+  </div>
+
+  <h1>Module 17: Assembly Lab - Debugging with GDB</h1>
+  <p class="module-tag">Step through instructions one at a time, inspect registers and memory</p>
+
+  <div class="warn-note">
+    <strong>Hands-On Lab:</strong> This module requires GDB and the assembly programs from Module 14. If you haven't built them yet, go back and complete Lab 1-7 first. You'll need the binaries in ~/asm-lab/.
+  </div>
+
+  <h2>1. Setup: Install GDB</h2>
+  <div class="lab-box">
+    <h4>Install GDB</h4>
+    <p class="step">Step 1: Install</p>
+    <div class="cmd" onclick="copyCmd(this)">sudo apt install gdb -y</div>
+    <p class="step">Step 2: Verify</p>
+    <div class="cmd" onclick="copyCmd(this)">gdb --version | head -1</div>
+    <p style="color:#8892a8;font-size:0.85rem;margin-top:0.5rem;">You should see "GNU gdb" followed by a version number.</p>
+    <p class="step">Step 3: Ensure we have the test binaries</p>
+    <div class="cmd" onclick="copyCmd(this)">ls ~/asm-lab/exit ~/asm-lab/sum ~/asm-lab/function 2>/dev/null && echo "Ready!" || echo "Run Module 14 labs first"</div>
+  </div>
+
+  <h2>2. GDB Command Reference</h2>
+  <p>Here are the essential GDB commands for assembly-level debugging:</p>
+  <pre><code>Command              Short    What it does
+─────────────────────────────────────────────────────────
+break _start         b        Set breakpoint at label
+run                  r        Start/restart the program
+stepi                si       Execute ONE instruction
+nexti                ni       Step over (don't enter calls)
+continue             c        Run until next breakpoint
+info registers       i r      Show ALL register values
+print $rax           p $rax   Show one register
+print/x $rax         p/x      Show in hexadecimal
+x/16xb $rsp                   Examine 16 bytes at RSP (hex)
+x/8xg $rsp                    Examine 8 quadwords at RSP
+x/4i $rip                     Show next 4 instructions
+disassemble          disas    Show instructions around PC
+layout asm                    TUI mode: visual assembly
+quit                 q        Exit GDB</code></pre>
+
+  <h3>Memory examination format: x/NFU</h3>
+  <pre><code>N = count (how many)
+F = format: x(hex), d(decimal), s(string), i(instruction)
+U = unit: b(byte), h(halfword/2B), w(word/4B), g(giant/8B)
+
+Examples:
+  x/16xb $rsp    -> 16 hex bytes at stack pointer
+  x/4xg $rsp    -> 4 hex quadwords (64-bit) at stack
+  x/10i $rip    -> next 10 instructions from current PC
+  x/s 0x402000  -> string at address 0x402000</code></pre>
+
+  <h2>3. Labs</h2>
+
+  <div class="lab-box">
+    <h4>Lab 1: Step Through exit.asm - Watch Registers Get Set</h4>
+    <p>We'll watch RAX and RDI get loaded with the syscall number and exit code.</p>
+    <p class="step">Step 1: Start GDB with the exit program</p>
+    <div class="cmd" onclick="copyCmd(this)">gdb -q ~/asm-lab/exit</div>
+    <p class="step">Step 2: Set breakpoint and run</p>
+    <div class="cmd" onclick="copyCmd(this)">(gdb) break _start
+(gdb) run</div>
+    <p class="step">Step 3: Show initial register state</p>
+    <div class="cmd" onclick="copyCmd(this)">(gdb) info registers rax rdi</div>
+    <p style="color:#8892a8;font-size:0.85rem;">Both should be 0 (or garbage) - we haven't set them yet.</p>
+    <p class="step">Step 4: Execute first instruction (mov rax, 60)</p>
+    <div class="cmd" onclick="copyCmd(this)">(gdb) stepi
+(gdb) info registers rax rdi</div>
+    <p style="color:#10b981;font-size:0.85rem;">RAX should now be 60 (0x3c) - the exit syscall number!</p>
+    <p class="step">Step 5: Execute second instruction (mov rdi, 42)</p>
+    <div class="cmd" onclick="copyCmd(this)">(gdb) stepi
+(gdb) info registers rax rdi</div>
+    <p style="color:#10b981;font-size:0.85rem;">RDI should now be 42 (0x2a) - the exit code! RAX is still 60.</p>
+    <p class="step">Step 6: Show the disassembly</p>
+    <div class="cmd" onclick="copyCmd(this)">(gdb) disassemble
+(gdb) quit</div>
+  </div>
+
+  <div class="lab-box">
+    <h4>Lab 2: Step Through sum.asm - Watch the Loop Counter</h4>
+    <p>Watch RCX count down from 10 to 0 while RAX accumulates the sum.</p>
+    <p class="step">Step 1: Start debugging</p>
+    <div class="cmd" onclick="copyCmd(this)">gdb -q ~/asm-lab/sum</div>
+    <p class="step">Step 2: Break at start, run, show instructions</p>
+    <div class="cmd" onclick="copyCmd(this)">(gdb) break _start
+(gdb) run
+(gdb) x/8i $rip</div>
+    <p style="color:#8892a8;font-size:0.85rem;">You'll see all 8 instructions of the program laid out.</p>
+    <p class="step">Step 3: Step past the initialization (xor rax + mov rcx)</p>
+    <div class="cmd" onclick="copyCmd(this)">(gdb) stepi 2
+(gdb) info registers rax rcx</div>
+    <p style="color:#10b981;font-size:0.85rem;">RAX=0 (accumulator), RCX=10 (counter)</p>
+    <p class="step">Step 4: Execute one loop iteration (add + dec + jnz)</p>
+    <div class="cmd" onclick="copyCmd(this)">(gdb) stepi 3
+(gdb) info registers rax rcx</div>
+    <p style="color:#10b981;font-size:0.85rem;">RAX=10 (added 10), RCX=9 (decremented)</p>
+    <p class="step">Step 5: Run a few more iterations</p>
+    <div class="cmd" onclick="copyCmd(this)">(gdb) stepi 3
+(gdb) info registers rax rcx
+(gdb) stepi 3
+(gdb) info registers rax rcx</div>
+    <p style="color:#8892a8;font-size:0.85rem;">After iteration 2: RAX=19, RCX=8. After iteration 3: RAX=27, RCX=7. Each time: RAX += RCX, RCX--.</p>
+    <p class="step">Step 6: Continue to end</p>
+    <div class="cmd" onclick="copyCmd(this)">(gdb) continue
+(gdb) quit</div>
+    <p style="color:#10b981;font-size:0.85rem;">Program exits with code 55 (1+2+...+10).</p>
+  </div>
+
+  <div class="lab-box">
+    <h4>Lab 3: Step Through function.asm - Watch the Stack</h4>
+    <p>See how CALL pushes the return address and RET pops it. Watch RSP change.</p>
+    <p class="step">Step 1: Start debugging</p>
+    <div class="cmd" onclick="copyCmd(this)">gdb -q ~/asm-lab/function</div>
+    <p class="step">Step 2: Break at _start, run</p>
+    <div class="cmd" onclick="copyCmd(this)">(gdb) break _start
+(gdb) run</div>
+    <p class="step">Step 3: Record RSP before the CALL</p>
+    <div class="cmd" onclick="copyCmd(this)">(gdb) print/x $rsp
+(gdb) stepi 2</div>
+    <p style="color:#8892a8;font-size:0.85rem;">We stepped past the two MOVs (rdi=25, rsi=17). Now we're at CALL.</p>
+    <p class="step">Step 4: Execute CALL - watch RSP decrease by 8</p>
+    <div class="cmd" onclick="copyCmd(this)">(gdb) stepi
+(gdb) print/x $rsp
+(gdb) x/1xg $rsp</div>
+    <p style="color:#10b981;font-size:0.85rem;">RSP decreased by 8! The value at RSP is the return address (instruction after CALL). CALL = push return_addr + jmp target.</p>
+    <p class="step">Step 5: Watch PUSH RBP in the function</p>
+    <div class="cmd" onclick="copyCmd(this)">(gdb) stepi
+(gdb) print/x $rsp
+(gdb) x/2xg $rsp</div>
+    <p style="color:#10b981;font-size:0.85rem;">RSP decreased by 8 again. Stack now has: [old_rbp] [return_addr]. This is the stack frame!</p>
+    <p class="step">Step 6: Continue through the function and watch RET</p>
+    <div class="cmd" onclick="copyCmd(this)">(gdb) stepi 4
+(gdb) print/x $rsp
+(gdb) print $rax</div>
+    <p style="color:#10b981;font-size:0.85rem;">After POP RBP and RET, RSP is back to its original value. RAX = 42 (25+17).</p>
+    <div class="cmd" onclick="copyCmd(this)">(gdb) quit</div>
+  </div>
+
+  <div class="lab-box">
+    <h4>Lab 4: Watch PUSH/POP Modify the Stack</h4>
+    <p>Create a small program that pushes multiple values, then examine the stack.</p>
+    <p class="step">Step 1: Create a stack-exercise program</p>
+    <div class="cmd" onclick="copyCmd(this)">cat > ~/asm-lab/stack_test.asm << 'EOF'
+; stack_test.asm - Demonstrate PUSH/POP and stack memory
+section .text
+global _start
+
+_start:
+    ; Push some values onto the stack
+    push 0xAAAAAAAA     ; first push
+    push 0xBBBBBBBB     ; second push
+    push 0xCCCCCCCC     ; third push
+    push 0xDDDDDDDD     ; fourth push
+
+    ; Pop them back (reverse order!)
+    pop rax             ; gets 0xDDDDDDDD (LIFO!)
+    pop rbx             ; gets 0xCCCCCCCC
+    pop rcx             ; gets 0xBBBBBBBB
+    pop rdx             ; gets 0xAAAAAAAA
+
+    ; Exit with lowest byte of rax
+    mov rdi, rax
+    and rdi, 0xFF
+    mov rax, 60
+    syscall
+EOF
+nasm -f elf64 ~/asm-lab/stack_test.asm -o ~/asm-lab/stack_test.o && ld -o ~/asm-lab/stack_test ~/asm-lab/stack_test.o</div>
+    <p class="step">Step 2: Debug it - examine stack after pushes</p>
+    <div class="cmd" onclick="copyCmd(this)">gdb -q ~/asm-lab/stack_test</div>
+    <div class="cmd" onclick="copyCmd(this)">(gdb) break _start
+(gdb) run
+(gdb) print/x $rsp</div>
+    <p style="color:#8892a8;font-size:0.85rem;">Record the initial RSP value.</p>
+    <p class="step">Step 3: Execute all 4 pushes, then examine</p>
+    <div class="cmd" onclick="copyCmd(this)">(gdb) stepi 4
+(gdb) print/x $rsp
+(gdb) x/4xg $rsp</div>
+    <p style="color:#10b981;font-size:0.85rem;">RSP decreased by 32 (4 x 8 bytes). You'll see: 0xDDDD... 0xCCCC... 0xBBBB... 0xAAAA... (most recent push at lowest address - stack grows DOWN!).</p>
+    <p class="step">Step 4: Pop and verify reverse order</p>
+    <div class="cmd" onclick="copyCmd(this)">(gdb) stepi 4
+(gdb) info registers rax rbx rcx rdx</div>
+    <p style="color:#10b981;font-size:0.85rem;">RAX=0xDDDD..., RBX=0xCCCC..., RCX=0xBBBB..., RDX=0xAAAA... LIFO order!</p>
+    <div class="cmd" onclick="copyCmd(this)">(gdb) quit</div>
+  </div>
+
+  <div class="lab-box">
+    <h4>Lab 5: Debug a Buggy Program (Off-by-One)</h4>
+    <p>This program is supposed to sum 1 to 5 (=15) but has a bug. Use GDB to find it.</p>
+    <p class="step">Step 1: Create the buggy program</p>
+    <div class="cmd" onclick="copyCmd(this)">cat > ~/asm-lab/buggy.asm << 'EOF'
+; buggy.asm - Sum 1 to 5. But something is wrong...
+; Expected exit code: 15 (1+2+3+4+5)
+section .text
+global _start
+
+_start:
+    xor rax, rax        ; sum = 0
+    mov rcx, 5          ; counter = 5
+
+.loop:
+    dec rcx             ; BUG: decrement BEFORE adding!
+    add rax, rcx        ; sum += counter
+    jnz .loop           ; loop while rcx != 0
+
+    mov rdi, rax        ; exit with sum
+    mov rax, 60
+    syscall
+EOF
+nasm -f elf64 ~/asm-lab/buggy.asm -o ~/asm-lab/buggy.o && ld -o ~/asm-lab/buggy ~/asm-lab/buggy.o</div>
+    <p class="step">Step 2: Run it - wrong answer!</p>
+    <div class="cmd" onclick="copyCmd(this)">~/asm-lab/buggy; echo "Got: $? (expected: 15)"</div>
+    <p style="color:#ef4444;font-size:0.85rem;">You'll get 10 instead of 15! Let's debug.</p>
+    <p class="step">Step 3: Debug with GDB</p>
+    <div class="cmd" onclick="copyCmd(this)">gdb -q ~/asm-lab/buggy</div>
+    <div class="cmd" onclick="copyCmd(this)">(gdb) break _start
+(gdb) run
+(gdb) stepi 2
+(gdb) info registers rax rcx</div>
+    <p style="color:#8892a8;font-size:0.85rem;">RAX=0, RCX=5. Now watch what happens in the loop:</p>
+    <div class="cmd" onclick="copyCmd(this)">(gdb) stepi
+(gdb) info registers rcx</div>
+    <p style="color:#ef4444;font-size:0.85rem;">RCX is already 4! We decremented BEFORE adding. So we add 4, not 5. The loop computes 4+3+2+1+0 = 10 instead of 5+4+3+2+1 = 15.</p>
+    <p class="step">Step 4: Fix the bug</p>
+    <p style="color:#c0c8d8;">The fix: swap DEC and ADD so we add first, then decrement. In the loop, change:</p>
+    <pre><code>; Fixed version:
+.loop:
+    add rax, rcx        ; sum += counter FIRST
+    dec rcx             ; THEN decrement
+    jnz .loop</code></pre>
+    <div class="cmd" onclick="copyCmd(this)">(gdb) quit</div>
+  </div>
+
+  <h2>4. Visual Mode: layout asm</h2>
+  <p>GDB has a TUI (Text User Interface) mode that shows assembly in a split view:</p>
+  <div class="cmd" onclick="copyCmd(this)">(gdb) layout asm</div>
+  <p>This shows:</p>
+  <ul style="margin:1rem 0;padding-left:1.5rem;color:#c0c8d8;">
+    <li>Top panel: assembly instructions with current line highlighted</li>
+    <li>Bottom panel: GDB command prompt</li>
+    <li><code>layout regs</code> - adds a register panel</li>
+    <li><code>tui disable</code> - return to normal mode</li>
+  </ul>
+  <div class="cmd" onclick="copyCmd(this)">(gdb) layout regs</div>
+  <p style="color:#8892a8;font-size:0.85rem;">This gives you a full visual: registers updating in real-time as you stepi through instructions.</p>
+
+  <h2>5. Watchpoints: Monitor Memory Changes</h2>
+  <p>Watchpoints break when a memory location or register changes:</p>
+  <pre><code>(gdb) watch $rax         # Break when RAX changes
+(gdb) watch *0x404000    # Break when memory at address changes
+(gdb) rwatch *0x404000   # Break on READ of that address
+(gdb) info watchpoints   # List active watchpoints</code></pre>
+
+  <div class="sig-note">
+    <strong>Pro tip for Sig debugging:</strong> When debugging Sig with GDB, use <code>break</code> on function names and <code>watch</code> on shared state variables. The <code>thread apply all bt</code> command shows backtraces for all threads - invaluable for concurrency bugs.
+  </div>
+
+  <h2>6. Quick GDB Cheatsheet</h2>
+  <pre><code>Start:       gdb -q ./program
+Break:       break _start | break *0x401000
+Run:         run [args]
+Step:        stepi (into) | nexti (over)
+Registers:   info registers | print/x $rax
+Memory:      x/16xb $rsp | x/4xg $rbp-32
+Code:        disassemble | x/10i $rip
+Stack:       bt (backtrace) | frame N
+Visual:      layout asm | layout regs
+Watch:       watch $rax | watch *address
+Control:     continue | finish | until *addr
+Quit:        quit</code></pre>
+
+  <!-- CHALLENGES -->
+  <h2>Challenges</h2>
+  <div class="quiz-section" style="border-color: #7c3aed;">
+    <h3 style="color: #7c3aed;">Challenge: What Instruction Just Executed?</h3>
+    <p style="color:#c0c8d8;">Given GDB output showing register changes, identify what happened.</p>
+    <div id="ch1_challenge" style="margin:1rem 0;"></div>
+    <div class="options" id="ch1_options"></div>
+    <div id="ch1_fb" style="margin-top:0.8rem;font-size:0.9rem;min-height:1.5rem;"></div>
+    <div style="margin-top:0.5rem;">
+      <button onclick="ch1_next()" style="background:#1a2940;border:none;color:#00d4ff;padding:0.5rem 1rem;border-radius:6px;cursor:pointer;font-family:inherit;">Next Challenge</button>
+    </div>
+    <div style="color:#8892a8;font-size:0.8rem;margin-top:0.3rem;">Streak: <span id="ch1_streak">0</span> | Best: <span id="ch1_best">0</span></div>
+  </div>
+
+  <!-- QUIZ -->
+  <h2>Quiz Time!</h2>
+  <div class="quiz-section">
+    <h3>Test Your Understanding</h3>
+
+    <div class="question" id="q1">
+      <p>Q1: What is the difference between <code>stepi</code> and <code>nexti</code>?</p>
+      <div class="options">
+        <div class="option" onclick="answer(1, this, 'a')">A) stepi enters CALL targets (steps into functions); nexti steps over them (executes the whole call as one step)</div>
+        <div class="option" onclick="answer(1, this, 'b')">B) stepi is faster; nexti is slower</div>
+        <div class="option" onclick="answer(1, this, 'b')">C) stepi works on assembly; nexti works on source code</div>
+        <div class="option" onclick="answer(1, this, 'b')">D) There is no difference</div>
+      </div>
+      <div class="feedback" id="fb1"></div>
+    </div>
+
+    <div class="question" id="q2">
+      <p>Q2: What does <code>x/8xg $rsp</code> display?</p>
+      <div class="options">
+        <div class="option" onclick="answer(2, this, 'a')">A) 8 quadwords (64-bit values) in hex starting at the stack pointer - shows the top 64 bytes of the stack</div>
+        <div class="option" onclick="answer(2, this, 'b')">B) 8 bytes in hex at the stack pointer</div>
+        <div class="option" onclick="answer(2, this, 'b')">C) 8 instructions at the stack pointer</div>
+        <div class="option" onclick="answer(2, this, 'b')">D) The 8 general-purpose registers</div>
+      </div>
+      <div class="feedback" id="fb2"></div>
+    </div>
+
+    <div class="question" id="q3">
+      <p>Q3: When you execute <code>CALL function</code>, what two things happen?</p>
+      <div class="options">
+        <div class="option" onclick="answer(3, this, 'a')">A) The return address (next instruction) is pushed onto the stack, then RIP jumps to the function address</div>
+        <div class="option" onclick="answer(3, this, 'b')">B) All registers are saved, then execution jumps</div>
+        <div class="option" onclick="answer(3, this, 'b')">C) The function arguments are pushed, then execution jumps</div>
+        <div class="option" onclick="answer(3, this, 'b')">D) A new stack frame is allocated, then execution jumps</div>
+      </div>
+      <div class="feedback" id="fb3"></div>
+    </div>
+
+    <div class="question" id="q4">
+      <p>Q4: The stack grows <em>downward</em> on x86-64. What does this mean for PUSH?</p>
+      <div class="options">
+        <div class="option" onclick="answer(4, this, 'a')">A) PUSH decreases RSP by 8, then writes the value to the new RSP address</div>
+        <div class="option" onclick="answer(4, this, 'b')">B) PUSH increases RSP by 8</div>
+        <div class="option" onclick="answer(4, this, 'b')">C) PUSH writes at the current RSP without changing it</div>
+        <div class="option" onclick="answer(4, this, 'b')">D) The direction depends on the OS</div>
+      </div>
+      <div class="feedback" id="fb4"></div>
+    </div>
+
+    <div class="question" id="q5">
+      <p>Q5: In Lab 5's bug, the loop computed 4+3+2+1 instead of 5+4+3+2+1. Why?</p>
+      <div class="options">
+        <div class="option" onclick="answer(5, this, 'a')">A) DEC was before ADD, so the counter was decremented to 4 before the first addition, and the loop also missed adding 5</div>
+        <div class="option" onclick="answer(5, this, 'b')">B) The JNZ condition was wrong</div>
+        <div class="option" onclick="answer(5, this, 'b')">C) XOR RAX didn't actually zero the register</div>
+        <div class="option" onclick="answer(5, this, 'b')">D) MOV RCX, 5 actually loaded 4</div>
+      </div>
+      <div class="feedback" id="fb5"></div>
+    </div>
+  </div>
+
+  <button class="complete-btn" id="completeBtn" onclick="completeModule()">Complete Module & Earn 220 XP</button>
+</div>
+
+<script>
+// Copy command on click
+function copyCmd(el) {
+  navigator.clipboard.writeText(el.textContent.trim());
+  el.classList.add('copied');
+  setTimeout(() => el.classList.remove('copied'), 1500);
+}
+
+// Challenge: What instruction just executed?
+const ch1_problems = [
+  { before: 'RAX: 0x0000000000000000\nRCX: 0x000000000000000a', after: 'RAX: 0x000000000000000a\nRCX: 0x000000000000000a', choices: ['mov rax, rcx', 'add rax, rcx', 'xor rax, rcx', 'dec rax'], correct: 1, hint: 'RAX went from 0 to 10 (0xa) - same as RCX value. 0+10=10, so ADD rax,rcx.' },
+  { before: 'RAX: 0x0000000000000019\nRSP: 0x7fffffffe100', after: 'RAX: 0x0000000000000019\nRSP: 0x7fffffffe0f8', choices: ['push rax', 'pop rax', 'call function', 'sub rsp, 8'], correct: 0, hint: 'RSP decreased by 8 and RAX unchanged - a value was pushed (could also be CALL but RAX is unchanged).' },
+  { before: 'RCX: 0x0000000000000005', after: 'RCX: 0x0000000000000004', choices: ['inc rcx', 'dec rcx', 'shr rcx, 1', 'mov rcx, 4'], correct: 1, hint: 'RCX went from 5 to 4. DEC subtracts 1.' },
+  { before: 'RAX: 0x00000000000000ff\nRDI: 0x000000000000000f', after: 'RAX: 0x000000000000000f\nRDI: 0x000000000000000f', choices: ['and rax, rdi', 'or rax, rdi', 'mov rax, rdi', 'xor rax, rdi'], correct: 0, hint: '0xFF AND 0x0F = 0x0F. AND masks the upper bits.' },
+  { before: 'RSP: 0x7fffffffe0f8\nRAX: 0x0000000000000000', after: 'RSP: 0x7fffffffe100\nRAX: 0x000000000000002a', choices: ['push rax', 'pop rax', 'mov rax, [rsp]', 'add rsp, 8'], correct: 1, hint: 'RSP increased by 8 (stack shrunk) and RAX got a value. POP loads from stack and increments RSP.' },
+  { before: 'RDI: 0x0000000000000007\nRAX: 0x0000000000000006', after: 'RDI: 0x0000000000000007\nRAX: 0x000000000000002a', choices: ['add rax, rdi', 'imul rax, rdi', 'mov rax, 42', 'shl rax, 3'], correct: 1, hint: '6 * 7 = 42 (0x2a). IMUL multiplies.' },
+  { before: 'RAX: 0x00000000deadbeef', after: 'RAX: 0x0000000000000000', choices: ['xor rax, rax', 'mov rax, 0', 'sub rax, rax', 'and rax, 0'], correct: 0, hint: 'RAX became 0. XOR reg,reg is the canonical zeroing idiom.' },
+  { before: 'RDI: 0x0000000000000001\nRSP: 0x7fffffffe100', after: 'RDI: 0x0000000000000020\nRSP: 0x7fffffffe100', choices: ['shl rdi, 5', 'mov rdi, 32', 'add rdi, 31', 'mul rdi'], correct: 0, hint: '1 << 5 = 32 (0x20). SHL shifts left (multiply by 2^N).' },
+];
+let ch1_idx = 0, ch1_streak = 0, ch1_best = 0;
+
+function ch1_next() {
+  ch1_idx = Math.floor(Math.random() * ch1_problems.length);
+  const p = ch1_problems[ch1_idx];
+  document.getElementById('ch1_challenge').innerHTML = `<p style="color:#8892a8;font-size:0.8rem;">Before stepi:</p><pre style="background:#0f1320;border:1px solid #2a3040;border-radius:6px;padding:0.6rem;font-size:0.85rem;margin:0.3rem 0;"><code>${p.before}</code></pre><p style="color:#8892a8;font-size:0.8rem;">After stepi:</p><pre style="background:#0f1320;border:1px solid #2a3040;border-radius:6px;padding:0.6rem;font-size:0.85rem;margin:0.3rem 0;"><code>${p.after}</code></pre><p style="color:#8892a8;font-size:0.8rem;">What instruction was executed?</p>`;
+  const optDiv = document.getElementById('ch1_options');
+  optDiv.innerHTML = '';
+  p.choices.forEach((c, i) => {
+    const d = document.createElement('div');
+    d.className = 'option';
+    d.textContent = c;
+    d.onclick = () => ch1_pick(i);
+    optDiv.appendChild(d);
+  });
+  document.getElementById('ch1_fb').textContent = '';
+}
+
+function ch1_pick(idx) {
+  const p = ch1_problems[ch1_idx];
+  const opts = document.getElementById('ch1_options').querySelectorAll('.option');
+  opts.forEach(o => o.classList.add('disabled'));
+  if (idx === p.correct) {
+    opts[idx].classList.add('correct');
+    ch1_streak++;
+    if (ch1_streak > ch1_best) ch1_best = ch1_streak;
+    document.getElementById('ch1_fb').innerHTML = `<span style="color:#10b981">Correct! ${p.hint}</span>`;
+  } else {
+    opts[idx].classList.add('wrong');
+    opts[p.correct].classList.add('correct');
+    ch1_streak = 0;
+    document.getElementById('ch1_fb').innerHTML = `<span style="color:#ef4444">Not quite. ${p.hint}</span>`;
+  }
+  document.getElementById('ch1_streak').textContent = ch1_streak;
+  document.getElementById('ch1_best').textContent = ch1_best;
+}
+ch1_next();
+
+// Quiz
+const TOTAL_QUESTIONS = 5;
+const MODULE_ID = '17';
+const MODULE_XP = 220;
+let answered = {};
+let correctCount = 0;
+const EXPLANATIONS = {
+  1: 'stepi (si) follows CALL instructions into the target function, letting you debug inside it. nexti (ni) treats CALL as a single step - it runs the entire called function and stops at the instruction after CALL returns.',
+  2: 'x/8xg means: examine 8 units, in hex format, giant (8-byte/quadword) size, starting at $rsp. This shows 64 bytes of stack contents as eight 64-bit values - perfect for seeing return addresses, saved registers, and local variables.',
+  3: 'CALL does exactly two things: (1) pushes the address of the next instruction onto the stack (RSP -= 8, [RSP] = return_addr), (2) sets RIP to the target address. RET does the reverse: pops the return address into RIP.',
+  4: 'On x86-64, the stack grows toward lower addresses. PUSH subtracts 8 from RSP first (making room), then writes the value. POP reads the value at RSP, then adds 8 (shrinking the stack). This is why local variables are at negative offsets from RBP.',
+  5: 'The loop did DEC before ADD. First iteration: RCX goes 5->4, then adds 4 (not 5). Last iteration: RCX goes 1->0, JNZ falls through (doesn\'t add 0). Result: 4+3+2+1=10. Fix: ADD first, then DEC, giving 5+4+3+2+1=15.',
+};
+
+function answer(qNum, el, correctness) {
+  if (answered[qNum]) return;
+  answered[qNum] = true;
+  const options = el.parentElement.querySelectorAll('.option');
+  options.forEach(o => o.classList.add('disabled'));
+  const fb = document.getElementById('fb' + qNum);
+  if (correctness === 'a') { el.classList.add('correct'); fb.className = 'feedback show correct'; fb.textContent = 'Correct! ' + EXPLANATIONS[qNum]; correctCount++; }
+  else { el.classList.add('wrong'); fb.className = 'feedback show wrong'; fb.textContent = 'Not quite. ' + EXPLANATIONS[qNum]; options.forEach(o => { if (o.onclick.toString().includes("'a'")) o.classList.add('correct'); }); }
+  if (Object.keys(answered).length === TOTAL_QUESTIONS) document.getElementById('completeBtn').classList.add('show');
+}
+
+function completeModule() {
+  const progress = JSON.parse(localStorage.getItem('sig_course_progress') || '{}');
+  progress[MODULE_ID] = { completed: true, xp: Math.round(MODULE_XP * (correctCount / TOTAL_QUESTIONS)), questionsAnswered: TOTAL_QUESTIONS, correctAnswers: correctCount, timestamp: Date.now() };
+  localStorage.setItem('sig_course_progress', JSON.stringify(progress));
+  window.location.href = 'index.html';
+}
+</script>
+</body>
+</html>

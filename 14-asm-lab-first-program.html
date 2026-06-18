@@ -1,0 +1,532 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Module 14: Assembly Lab - Your First Program</title>
+<style>
+* { margin: 0; padding: 0; box-sizing: border-box; }
+body { font-family: 'JetBrains Mono', 'Fira Code', monospace; background: #0a0e17; color: #e0e6f0; min-height: 100vh; padding: 2rem; line-height: 1.7; }
+.container { max-width: 800px; margin: 0 auto; }
+.nav { display: flex; justify-content: space-between; align-items: center; margin-bottom: 2rem; }
+.nav a { color: #00d4ff; text-decoration: none; font-size: 0.9rem; }
+h1 { font-size: 1.8rem; color: #00d4ff; margin-bottom: 0.3rem; }
+h2 { font-size: 1.3rem; color: #7c3aed; margin: 2rem 0 1rem; border-bottom: 1px solid #2a3040; padding-bottom: 0.5rem; }
+h3 { font-size: 1.1rem; color: #e0e6f0; margin: 1.5rem 0 0.8rem; }
+.module-tag { color: #8892a8; font-size: 0.85rem; margin-bottom: 1.5rem; }
+p { margin-bottom: 1rem; color: #c0c8d8; }
+code { background: #1a1f2e; padding: 0.15rem 0.4rem; border-radius: 4px; font-size: 0.9em; color: #00d4ff; }
+pre { background: #0f1320; border: 1px solid #2a3040; border-radius: 8px; padding: 1.2rem; margin: 1rem 0; overflow-x: auto; font-size: 0.85rem; line-height: 1.5; }
+pre code { background: none; padding: 0; color: #e0e6f0; }
+.sig-note { background: #0f1a2e; border-left: 3px solid #00d4ff; padding: 1rem; margin: 1rem 0; border-radius: 0 8px 8px 0; }
+.sig-note strong { color: #00d4ff; }
+.lab-box { background: #0a1628; border: 2px solid #7c3aed; border-radius: 12px; padding: 1.5rem; margin: 1.5rem 0; }
+.lab-box h4 { color: #7c3aed; margin-bottom: 0.8rem; font-size: 1rem; }
+.lab-box .step { color: #10b981; font-weight: bold; margin-top: 1rem; }
+.cmd { background: #1a1f2e; border: 1px solid #2a3040; border-radius: 6px; padding: 0.8rem; margin: 0.5rem 0; position: relative; cursor: pointer; }
+.cmd::after { content: 'click to copy'; position: absolute; right: 0.5rem; top: 0.3rem; font-size: 0.65rem; color: #8892a8; }
+.cmd:hover { border-color: #00d4ff; }
+.cmd.copied::after { content: 'copied!'; color: #10b981; }
+.warn-note { background: #1a1a0f; border-left: 3px solid #f59e0b; padding: 1rem; margin: 1rem 0; border-radius: 0 8px 8px 0; }
+.warn-note strong { color: #f59e0b; }
+.quiz-section { background: #12172a; border: 1px solid #2a3040; border-radius: 12px; padding: 1.5rem; margin: 2rem 0; }
+.quiz-section h3 { color: #f59e0b; margin-top: 0; }
+.question { margin: 1.5rem 0; }
+.question p { color: #e0e6f0; font-weight: bold; margin-bottom: 0.8rem; }
+.options { display: flex; flex-direction: column; gap: 0.5rem; }
+.option { background: #1a1f2e; border: 1px solid #2a3040; border-radius: 8px; padding: 0.8rem 1rem; cursor: pointer; transition: all 0.2s; }
+.option:hover { border-color: #00d4ff; }
+.option.correct { border-color: #10b981; background: #0f2922; }
+.option.wrong { border-color: #ef4444; background: #2a1a1a; }
+.option.disabled { pointer-events: none; opacity: 0.7; }
+.feedback { margin-top: 0.8rem; padding: 0.8rem; border-radius: 8px; display: none; font-size: 0.9rem; }
+.feedback.show { display: block; }
+.feedback.correct { background: #0f2922; color: #10b981; }
+.feedback.wrong { background: #2a1a1a; color: #ef4444; }
+.complete-btn { background: linear-gradient(135deg, #00d4ff, #7c3aed); border: none; color: white; padding: 1rem 2rem; border-radius: 8px; font-family: inherit; font-size: 1rem; cursor: pointer; margin-top: 2rem; display: none; font-weight: bold; }
+.complete-btn.show { display: inline-block; }
+.xp-badge { display: inline-block; background: #1a2940; color: #f59e0b; padding: 0.2rem 0.6rem; border-radius: 12px; font-size: 0.75rem; margin-left: 0.5rem; }
+.checklist { list-style: none; margin: 1rem 0; }
+.checklist li { padding: 0.4rem 0; color: #c0c8d8; }
+.checklist li::before { content: '[ ] '; color: #8892a8; font-family: monospace; }
+.checklist li.done::before { content: '[x] '; color: #10b981; }
+</style>
+</head>
+<body>
+<div class="container">
+  <div class="nav">
+    <a href="index.html">< Back to Course</a>
+    <span class="xp-badge">+200 XP</span>
+  </div>
+
+  <h1>Module 14: Assembly Lab - Your First Program</h1>
+  <p class="module-tag">Write, assemble, link, and run real x86-64 assembly on your machine</p>
+
+  <div class="warn-note">
+    <strong>Hands-On Lab:</strong> This module requires a Linux terminal. You'll write real assembly files, assemble them with NASM, link with ld, and run them. Open a terminal alongside this page.
+  </div>
+
+  <h2>1. Setup: Install NASM</h2>
+  <div class="lab-box">
+    <h4>Install the assembler</h4>
+    <p class="step">Step 1: Install NASM (Netwide Assembler)</p>
+    <div class="cmd" onclick="copyCmd(this)">sudo apt install nasm -y</div>
+    <p class="step">Step 2: Verify installation</p>
+    <div class="cmd" onclick="copyCmd(this)">nasm --version</div>
+    <p style="color:#8892a8;font-size:0.85rem;margin-top:0.5rem;">You should see something like "NASM version 2.16.x"</p>
+    <p class="step">Step 3: Create a working directory</p>
+    <div class="cmd" onclick="copyCmd(this)">mkdir -p ~/asm-lab && cd ~/asm-lab</div>
+  </div>
+
+  <h2>2. Your First Program: Exit with a Code</h2>
+  <p>The simplest possible program: tell the OS to exit with a specific code.</p>
+
+  <div class="lab-box">
+    <h4>Lab 1: exit.asm</h4>
+    <p class="step">Step 1: Create the file</p>
+    <div class="cmd" onclick="copyCmd(this)">cat > ~/asm-lab/exit.asm << 'EOF'
+; exit.asm - The simplest x86-64 Linux program
+; Exits with code 42
+;
+; Syscall: exit(status)
+;   RAX = 60 (syscall number for exit)
+;   RDI = exit code
+
+section .text
+global _start           ; entry point for the linker
+
+_start:
+    mov rax, 60         ; syscall number: sys_exit
+    mov rdi, 42         ; exit code: 42
+    syscall             ; invoke the kernel
+EOF</div>
+
+    <p class="step">Step 2: Assemble (ASM -> object file)</p>
+    <div class="cmd" onclick="copyCmd(this)">nasm -f elf64 -o ~/asm-lab/exit.o ~/asm-lab/exit.asm</div>
+    <p style="color:#8892a8;font-size:0.85rem;">-f elf64 = output 64-bit ELF format (Linux executable format)</p>
+
+    <p class="step">Step 3: Link (object file -> executable)</p>
+    <div class="cmd" onclick="copyCmd(this)">ld -o ~/asm-lab/exit ~/asm-lab/exit.o</div>
+
+    <p class="step">Step 4: Run and check exit code</p>
+    <div class="cmd" onclick="copyCmd(this)">~/asm-lab/exit; echo "Exit code: $?"</div>
+    <p style="color:#10b981;font-size:0.85rem;margin-top:0.5rem;">Expected output: Exit code: 42</p>
+  </div>
+
+  <div class="sig-note">
+    <strong>What just happened:</strong>
+    <p>You wrote 3 instructions. The CPU executed them directly. No runtime, no garbage collector, no standard library. Just your instructions and the Linux kernel's syscall interface.</p>
+  </div>
+
+  <h2>3. Hello World: Writing to stdout</h2>
+
+  <div class="lab-box">
+    <h4>Lab 2: hello.asm</h4>
+    <p class="step">Step 1: Create the file</p>
+    <div class="cmd" onclick="copyCmd(this)">cat > ~/asm-lab/hello.asm << 'EOF'
+; hello.asm - Print "Hello, Assembly!\n" to stdout
+;
+; Syscall: write(fd, buf, count)
+;   RAX = 1 (sys_write)
+;   RDI = 1 (fd: stdout)
+;   RSI = address of string
+;   RDX = length of string
+
+section .data
+    msg db "Hello, Assembly!", 10   ; 10 = newline character
+    msg_len equ $ - msg             ; calculate length at assemble time
+
+section .text
+global _start
+
+_start:
+    ; write(stdout, msg, msg_len)
+    mov rax, 1          ; syscall: sys_write
+    mov rdi, 1          ; fd: stdout
+    lea rsi, [rel msg]  ; pointer to our string
+    mov rdx, msg_len    ; length of string
+    syscall             ; call kernel -> writes to terminal
+
+    ; exit(0)
+    mov rax, 60         ; syscall: sys_exit
+    xor rdi, rdi        ; exit code: 0 (xor trick!)
+    syscall
+EOF</div>
+
+    <p class="step">Step 2: Build and run</p>
+    <div class="cmd" onclick="copyCmd(this)">nasm -f elf64 ~/asm-lab/hello.asm -o ~/asm-lab/hello.o && ld -o ~/asm-lab/hello ~/asm-lab/hello.o && ~/asm-lab/hello</div>
+    <p style="color:#10b981;font-size:0.85rem;margin-top:0.5rem;">Expected: Hello, Assembly!</p>
+  </div>
+
+  <h2>4. Arithmetic: Add Two Numbers</h2>
+
+  <div class="lab-box">
+    <h4>Lab 3: add.asm</h4>
+    <p class="step">Create, build, and run:</p>
+    <div class="cmd" onclick="copyCmd(this)">cat > ~/asm-lab/add.asm << 'EOF'
+; add.asm - Add two numbers, exit with result
+; Demonstrates: mov, add, registers as variables
+
+section .text
+global _start
+
+_start:
+    mov rax, 25         ; rax = 25
+    mov rbx, 17         ; rbx = 17
+    add rax, rbx        ; rax = rax + rbx = 42
+
+    ; exit with rax as the code (should be 42)
+    mov rdi, rax        ; exit code = result
+    mov rax, 60         ; sys_exit
+    syscall
+EOF
+nasm -f elf64 ~/asm-lab/add.asm -o ~/asm-lab/add.o && ld -o ~/asm-lab/add ~/asm-lab/add.o && ~/asm-lab/add; echo "Result: $?"</div>
+    <p style="color:#10b981;font-size:0.85rem;margin-top:0.5rem;">Expected: Result: 42</p>
+  </div>
+
+  <h2>5. Conditionals: Compare and Branch</h2>
+
+  <div class="lab-box">
+    <h4>Lab 4: max.asm</h4>
+    <p>Find the maximum of two numbers using CMP and conditional jumps:</p>
+    <div class="cmd" onclick="copyCmd(this)">cat > ~/asm-lab/max.asm << 'EOF'
+; max.asm - Find max(30, 50), exit with result
+; Demonstrates: cmp, conditional jump, labels
+
+section .text
+global _start
+
+_start:
+    mov rax, 30         ; first number
+    mov rbx, 50         ; second number
+
+    cmp rax, rbx        ; compare rax with rbx (sets flags)
+    jge .rax_bigger     ; jump if rax >= rbx (signed)
+
+    ; rbx is bigger (or equal)
+    mov rdi, rbx        ; exit code = rbx
+    jmp .done
+
+.rax_bigger:
+    mov rdi, rax        ; exit code = rax
+
+.done:
+    mov rax, 60         ; sys_exit
+    syscall
+EOF
+nasm -f elf64 ~/asm-lab/max.asm -o ~/asm-lab/max.o && ld -o ~/asm-lab/max ~/asm-lab/max.o && ~/asm-lab/max; echo "Max: $?"</div>
+    <p style="color:#10b981;font-size:0.85rem;margin-top:0.5rem;">Expected: Max: 50</p>
+  </div>
+
+  <h2>6. Loops: Sum 1 to N</h2>
+
+  <div class="lab-box">
+    <h4>Lab 5: sum.asm</h4>
+    <p>Sum numbers from 1 to 10 using a loop:</p>
+    <div class="cmd" onclick="copyCmd(this)">cat > ~/asm-lab/sum.asm << 'EOF'
+; sum.asm - Calculate 1+2+3+...+10 = 55
+; Demonstrates: loops, dec, jnz
+
+section .text
+global _start
+
+_start:
+    xor rax, rax        ; rax = 0 (accumulator)
+    mov rcx, 10         ; rcx = counter (10 down to 1)
+
+.loop:
+    add rax, rcx        ; rax += rcx
+    dec rcx             ; rcx--
+    jnz .loop           ; if rcx != 0, keep looping
+                        ; (dec sets Zero Flag when result is 0)
+
+    ; rax now contains 1+2+...+10 = 55
+    mov rdi, rax        ; exit code = sum
+    mov rax, 60
+    syscall
+EOF
+nasm -f elf64 ~/asm-lab/sum.asm -o ~/asm-lab/sum.o && ld -o ~/asm-lab/sum ~/asm-lab/sum.o && ~/asm-lab/sum; echo "Sum 1..10 = $?"</div>
+    <p style="color:#10b981;font-size:0.85rem;margin-top:0.5rem;">Expected: Sum 1..10 = 55</p>
+  </div>
+
+  <h2>7. Bitwise Operations: The Sig Way</h2>
+
+  <div class="lab-box">
+    <h4>Lab 6: bitflags.asm</h4>
+    <p>Implement Sig's channel bit flags pattern in pure assembly:</p>
+    <div class="cmd" onclick="copyCmd(this)">cat > ~/asm-lab/bitflags.asm << 'EOF'
+; bitflags.asm - Bit flag manipulation (like Sig's channel)
+; WRITTEN_TO = 0b001 (bit 0)
+; READ_FROM  = 0b010 (bit 1)
+; DESTROYED  = 0b100 (bit 2)
+
+section .text
+global _start
+
+_start:
+    xor rax, rax        ; state = 0 (no flags set)
+
+    ; Set WRITTEN_TO flag
+    or rax, 0b001       ; state |= WRITTEN_TO -> state = 0b001
+
+    ; Set READ_FROM flag
+    or rax, 0b010       ; state |= READ_FROM -> state = 0b011
+
+    ; Check if WRITTEN_TO is set
+    test rax, 0b001     ; AND with mask, set ZF
+    jz .not_written     ; would jump if ZF=1 (bit not set)
+    ; (we don't jump because bit IS set)
+
+    ; Set DESTROYED flag
+    or rax, 0b100       ; state = 0b111 = 7
+
+    ; Clear WRITTEN_TO flag (leave others)
+    and rax, ~0b001     ; state &= ~WRITTEN_TO -> 0b110 = 6
+
+    ; Exit with final state value
+    mov rdi, rax        ; should be 6 (READ_FROM | DESTROYED)
+    mov rax, 60
+    syscall
+
+.not_written:
+    mov rdi, 99         ; error: shouldn't reach here
+    mov rax, 60
+    syscall
+EOF
+nasm -f elf64 ~/asm-lab/bitflags.asm -o ~/asm-lab/bitflags.o && ld -o ~/asm-lab/bitflags ~/asm-lab/bitflags.o && ~/asm-lab/bitflags; echo "Final state: $? (expected: 6 = READ_FROM|DESTROYED)"</div>
+  </div>
+
+  <h2>8. Function Calls: Stack Frame</h2>
+
+  <div class="lab-box">
+    <h4>Lab 7: function.asm</h4>
+    <p>Write a real function with proper calling convention:</p>
+    <div class="cmd" onclick="copyCmd(this)">cat > ~/asm-lab/function.asm << 'EOF'
+; function.asm - Implement add(a, b) with proper calling convention
+; Demonstrates: call, ret, stack frame, argument passing
+
+section .text
+global _start
+
+; Function: add(rdi, rsi) -> rax
+; Follows System V ABI: args in RDI, RSI; return in RAX
+add_numbers:
+    push rbp            ; save old base pointer
+    mov rbp, rsp        ; set up our stack frame
+
+    mov rax, rdi        ; rax = first arg
+    add rax, rsi        ; rax += second arg
+
+    pop rbp             ; restore base pointer
+    ret                 ; return (rax has result)
+
+; Function: square(rdi) -> rax
+; Returns rdi * rdi
+square:
+    push rbp
+    mov rbp, rsp
+
+    mov rax, rdi        ; rax = arg
+    imul rax, rdi       ; rax = arg * arg
+
+    pop rbp
+    ret
+
+_start:
+    ; Call add_numbers(25, 17)
+    mov rdi, 25         ; first arg
+    mov rsi, 17         ; second arg
+    call add_numbers    ; result in rax (= 42)
+
+    ; Call square(result)
+    mov rdi, rax        ; pass 42 as arg
+    call square         ; result in rax (= 42*42 = 1764)
+
+    ; Exit with result mod 256 (exit codes are 0-255)
+    ; 1764 mod 256 = 228
+    mov rdi, rax
+    and rdi, 0xFF       ; mask to 8 bits
+    mov rax, 60
+    syscall
+EOF
+nasm -f elf64 ~/asm-lab/function.asm -o ~/asm-lab/function.o && ld -o ~/asm-lab/function ~/asm-lab/function.o && ~/asm-lab/function; echo "42*42 mod 256 = $? (expected: 228)"</div>
+  </div>
+
+  <h2>9. TZCNT: Count Trailing Zeros (Like @ctz)</h2>
+
+  <div class="lab-box">
+    <h4>Lab 8: ctz.asm</h4>
+    <p>Implement what Zig's @ctz does - find the first set bit from the right:</p>
+    <div class="cmd" onclick="copyCmd(this)">cat > ~/asm-lab/ctz.asm << 'EOF'
+; ctz.asm - Count trailing zeros (like Sig's @ctz for diff_mask)
+; tzcnt rax, rbx = count trailing zeros of rbx, store in rax
+;
+; Example: 0b0010_0000 has 5 trailing zeros (bit 5 is first set bit)
+
+section .text
+global _start
+
+_start:
+    ; Test 1: @ctz(0b00100000) should be 5
+    mov rbx, 0b00100000
+    tzcnt rax, rbx      ; rax = 5
+
+    ; Verify: exit with result
+    mov rdi, rax        ; should be 5
+    mov rax, 60
+    syscall
+EOF
+nasm -f elf64 ~/asm-lab/ctz.asm -o ~/asm-lab/ctz.o && ld -o ~/asm-lab/ctz ~/asm-lab/ctz.o && ~/asm-lab/ctz; echo "@ctz(0b00100000) = $? (expected: 5)"</div>
+  </div>
+
+  <!-- CHALLENGES -->
+  <h2>Challenges</h2>
+  <div class="quiz-section" style="border-color: #7c3aed;">
+    <h3 style="color: #7c3aed;">Challenge: Modify & Predict</h3>
+    <p style="color:#c0c8d8;">For each modification, predict the exit code before running. Then verify!</p>
+    <div id="ch1_challenge" style="margin:1rem 0;"></div>
+    <div style="display:flex;gap:0.5rem;align-items:center;">
+      <label style="color:#8892a8;">Your prediction:</label>
+      <input type="number" id="ch1_input" min="0" max="255" style="background:#1a1f2e;border:1px solid #2a3040;color:#e0e6f0;padding:0.5rem;border-radius:4px;font-family:inherit;width:80px;">
+      <button onclick="ch1_check()" style="background:#7c3aed;border:none;color:white;padding:0.5rem 1rem;border-radius:6px;cursor:pointer;font-family:inherit;">Check</button>
+      <button onclick="ch1_next()" style="background:#1a2940;border:none;color:#00d4ff;padding:0.5rem 1rem;border-radius:6px;cursor:pointer;font-family:inherit;">Next</button>
+    </div>
+    <div id="ch1_fb" style="margin-top:0.8rem;font-size:0.9rem;min-height:1.5rem;"></div>
+    <div style="color:#8892a8;font-size:0.8rem;margin-top:0.3rem;">Streak: <span id="ch1_streak">0</span> | Best: <span id="ch1_best">0</span></div>
+  </div>
+
+  <!-- QUIZ -->
+  <h2>Quiz Time!</h2>
+  <div class="quiz-section">
+    <h3>Test Your Understanding</h3>
+
+    <div class="question" id="q1">
+      <p>Q1: What does <code>section .data</code> vs <code>section .text</code> mean?</p>
+      <div class="options">
+        <div class="option" onclick="answer(1, this, 'a')">A) .data holds initialized variables; .text holds executable code</div>
+        <div class="option" onclick="answer(1, this, 'b')">B) .text holds strings; .data holds numbers</div>
+        <div class="option" onclick="answer(1, this, 'b')">C) They're interchangeable</div>
+        <div class="option" onclick="answer(1, this, 'b')">D) .data is read-write; .text is encrypted</div>
+      </div>
+      <div class="feedback" id="fb1"></div>
+    </div>
+
+    <div class="question" id="q2">
+      <p>Q2: Why do we use <code>xor rdi, rdi</code> instead of <code>mov rdi, 0</code>?</p>
+      <div class="options">
+        <div class="option" onclick="answer(2, this, 'a')">A) Shorter encoding (2-3 bytes vs 7), breaks dependency chains, recognized as a zeroing idiom</div>
+        <div class="option" onclick="answer(2, this, 'b')">B) It's faster because XOR uses less power</div>
+        <div class="option" onclick="answer(2, this, 'b')">C) mov can't write to RDI</div>
+        <div class="option" onclick="answer(2, this, 'b')">D) They're identical; it's just tradition</div>
+      </div>
+      <div class="feedback" id="fb2"></div>
+    </div>
+
+    <div class="question" id="q3">
+      <p>Q3: What does <code>lea rsi, [rel msg]</code> do differently from <code>mov rsi, msg</code>?</p>
+      <div class="options">
+        <div class="option" onclick="answer(3, this, 'a')">A) LEA with [rel] computes a position-independent address (RIP-relative), needed for PIE executables</div>
+        <div class="option" onclick="answer(3, this, 'b')">B) LEA is faster than MOV for addresses</div>
+        <div class="option" onclick="answer(3, this, 'b')">C) LEA loads the data, MOV loads the address</div>
+        <div class="option" onclick="answer(3, this, 'b')">D) No difference; both work the same way</div>
+      </div>
+      <div class="feedback" id="fb3"></div>
+    </div>
+
+    <div class="question" id="q4">
+      <p>Q4: In Lab 5 (sum.asm), why does <code>jnz .loop</code> work after <code>dec rcx</code>?</p>
+      <div class="options">
+        <div class="option" onclick="answer(4, this, 'a')">A) DEC sets the Zero Flag when the result is 0; JNZ jumps only if ZF=0 (result non-zero)</div>
+        <div class="option" onclick="answer(4, this, 'b')">B) JNZ checks if RCX is not zero directly</div>
+        <div class="option" onclick="answer(4, this, 'b')">C) DEC always sets the jump flag</div>
+        <div class="option" onclick="answer(4, this, 'b')">D) JNZ counts iterations automatically</div>
+      </div>
+      <div class="feedback" id="fb4"></div>
+    </div>
+
+    <div class="question" id="q5">
+      <p>Q5: What would happen if you removed <code>push rbp</code>/<code>pop rbp</code> from the add_numbers function?</p>
+      <div class="options">
+        <div class="option" onclick="answer(5, this, 'b')">A) The program would crash immediately</div>
+        <div class="option" onclick="answer(5, this, 'a')">B) It would still work here (leaf function), but would corrupt RBP for callers in a larger program</div>
+        <div class="option" onclick="answer(5, this, 'b')">C) The return value would be wrong</div>
+        <div class="option" onclick="answer(5, this, 'b')">D) The function couldn't return</div>
+      </div>
+      <div class="feedback" id="fb5"></div>
+    </div>
+  </div>
+
+  <button class="complete-btn" id="completeBtn" onclick="completeModule()">Complete Module & Earn 200 XP</button>
+</div>
+
+<script>
+// Copy command on click
+function copyCmd(el) {
+  navigator.clipboard.writeText(el.textContent.trim());
+  el.classList.add('copied');
+  setTimeout(() => el.classList.remove('copied'), 1500);
+}
+
+// Challenge: Predict exit code
+const ch1_problems = [
+  { code: 'mov rax, 60\nmov rdi, 7\nadd rdi, 3\nsyscall', ans: 10, hint: '7 + 3' },
+  { code: 'mov rax, 60\nmov rdi, 100\nsub rdi, 58\nsyscall', ans: 42, hint: '100 - 58' },
+  { code: 'mov rax, 60\nmov rdi, 1\nshl rdi, 5\nsyscall', ans: 32, hint: '1 << 5 = 2^5' },
+  { code: 'mov rax, 60\nmov rdi, 0xFF\nand rdi, 0x0F\nsyscall', ans: 15, hint: '0xFF & 0x0F masks lower nibble' },
+  { code: 'mov rax, 60\nmov rdi, 0b1010\nor  rdi, 0b0101\nsyscall', ans: 15, hint: '1010 | 0101 = 1111 = 15' },
+  { code: 'mov rax, 60\nmov rdi, 50\nxor rdi, 50\nsyscall', ans: 0, hint: 'any XOR itself = 0' },
+  { code: 'mov rax, 60\nmov rdi, 128\nshr rdi, 2\nsyscall', ans: 32, hint: '128 >> 2 = 128/4' },
+  { code: 'mov rax, 60\nxor rdi, rdi\nnot rdi\nand rdi, 0xFF\nsyscall', ans: 255, hint: '~0 = all 1s, masked to 8 bits' },
+  { code: 'mov rax, 60\nmov rdi, 6\nimul rdi, 7\nsyscall', ans: 42, hint: '6 * 7' },
+  { code: 'mov rcx, 5\nxor rdi, rdi\n.L: add rdi, rcx\ndec rcx\njnz .L\nmov rax, 60\nsyscall', ans: 15, hint: '5+4+3+2+1' },
+];
+let ch1_idx=0, ch1_streak=0, ch1_best=0;
+function ch1_next() {
+  ch1_idx = Math.floor(Math.random() * ch1_problems.length);
+  document.getElementById('ch1_challenge').innerHTML = `<pre style="background:#0f1320;border:1px solid #2a3040;border-radius:6px;padding:0.8rem;font-size:0.85rem;"><code>${ch1_problems[ch1_idx].code}</code></pre><p style="color:#8892a8;font-size:0.8rem;">What exit code will this produce? (0-255)</p>`;
+  document.getElementById('ch1_input').value = '';
+  document.getElementById('ch1_fb').textContent = '';
+}
+function ch1_check() {
+  const v = parseInt(document.getElementById('ch1_input').value);
+  const p = ch1_problems[ch1_idx];
+  if (v === p.ans) { ch1_streak++; if(ch1_streak>ch1_best)ch1_best=ch1_streak; document.getElementById('ch1_fb').innerHTML=`<span style="color:#10b981">Correct! ${p.hint}</span>`; }
+  else { ch1_streak=0; document.getElementById('ch1_fb').innerHTML=`<span style="color:#ef4444">Answer: ${p.ans}. ${p.hint}</span>`; }
+  document.getElementById('ch1_streak').textContent=ch1_streak;
+  document.getElementById('ch1_best').textContent=ch1_best;
+}
+ch1_next();
+document.getElementById('ch1_input').addEventListener('keydown',e=>{if(e.key==='Enter')ch1_check();});
+
+// Quiz
+const TOTAL_QUESTIONS = 5;
+const MODULE_ID = '14';
+const MODULE_XP = 200;
+let answered = {};
+let correctCount = 0;
+const EXPLANATIONS = {
+  1: '.text is for executable machine code (read+execute permissions). .data is for initialized read-write variables. The OS loads them into different memory pages with different permissions.',
+  2: 'XOR reg,reg encodes in 2 bytes vs 7 for MOV reg,imm64. CPUs recognize it as a zeroing idiom and eliminate the false dependency on the old register value, improving out-of-order execution.',
+  3: 'LEA with [rel] generates RIP-relative addressing: the address is computed as an offset from the current instruction pointer. This works regardless of where the binary is loaded in memory (position-independent code).',
+  4: 'DEC (and most arithmetic instructions) set CPU flags including the Zero Flag (ZF). ZF=1 when the result is 0. JNZ (Jump if Not Zero) checks ZF and jumps only when ZF=0, creating the loop condition.',
+  5: 'RBP is callee-saved: the calling convention requires functions to preserve it. Since _start doesn\'t use RBP and our function is simple, it works. But in real programs, corrupting RBP would break the caller\'s stack frame access.',
+};
+function answer(qNum, el, correctness) {
+  if (answered[qNum]) return;
+  answered[qNum] = true;
+  const options = el.parentElement.querySelectorAll('.option');
+  options.forEach(o => o.classList.add('disabled'));
+  const fb = document.getElementById('fb' + qNum);
+  if (correctness === 'a') { el.classList.add('correct'); fb.className='feedback show correct'; fb.textContent='Correct! '+EXPLANATIONS[qNum]; correctCount++; }
+  else { el.classList.add('wrong'); fb.className='feedback show wrong'; fb.textContent='Not quite. '+EXPLANATIONS[qNum]; options.forEach(o=>{if(o.onclick.toString().includes("'a'"))o.classList.add('correct');}); }
+  if (Object.keys(answered).length === TOTAL_QUESTIONS) document.getElementById('completeBtn').classList.add('show');
+}
+function completeModule() {
+  const progress = JSON.parse(localStorage.getItem('sig_course_progress') || '{}');
+  progress[MODULE_ID] = { completed: true, xp: Math.round(MODULE_XP * (correctCount / TOTAL_QUESTIONS)), questionsAnswered: TOTAL_QUESTIONS, correctAnswers: correctCount, timestamp: Date.now() };
+  localStorage.setItem('sig_course_progress', JSON.stringify(progress));
+  window.location.href = 'index.html';
+}
+</script>
+</body>
+</html>

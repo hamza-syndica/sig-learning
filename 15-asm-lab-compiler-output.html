@@ -1,0 +1,434 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Module 15: Assembly Lab - Reading Compiler Output</title>
+<style>
+* { margin: 0; padding: 0; box-sizing: border-box; }
+body { font-family: 'JetBrains Mono', 'Fira Code', monospace; background: #0a0e17; color: #e0e6f0; min-height: 100vh; padding: 2rem; line-height: 1.7; }
+.container { max-width: 800px; margin: 0 auto; }
+.nav { display: flex; justify-content: space-between; align-items: center; margin-bottom: 2rem; }
+.nav a { color: #00d4ff; text-decoration: none; font-size: 0.9rem; }
+h1 { font-size: 1.8rem; color: #00d4ff; margin-bottom: 0.3rem; }
+h2 { font-size: 1.3rem; color: #7c3aed; margin: 2rem 0 1rem; border-bottom: 1px solid #2a3040; padding-bottom: 0.5rem; }
+h3 { font-size: 1.1rem; color: #e0e6f0; margin: 1.5rem 0 0.8rem; }
+.module-tag { color: #8892a8; font-size: 0.85rem; margin-bottom: 1.5rem; }
+p { margin-bottom: 1rem; color: #c0c8d8; }
+code { background: #1a1f2e; padding: 0.15rem 0.4rem; border-radius: 4px; font-size: 0.9em; color: #00d4ff; }
+pre { background: #0f1320; border: 1px solid #2a3040; border-radius: 8px; padding: 1.2rem; margin: 1rem 0; overflow-x: auto; font-size: 0.85rem; line-height: 1.5; }
+pre code { background: none; padding: 0; color: #e0e6f0; }
+.sig-note { background: #0f1a2e; border-left: 3px solid #00d4ff; padding: 1rem; margin: 1rem 0; border-radius: 0 8px 8px 0; }
+.sig-note strong { color: #00d4ff; }
+.lab-box { background: #0a1628; border: 2px solid #7c3aed; border-radius: 12px; padding: 1.5rem; margin: 1.5rem 0; }
+.lab-box h4 { color: #7c3aed; margin-bottom: 0.8rem; font-size: 1rem; }
+.lab-box .step { color: #10b981; font-weight: bold; margin-top: 1rem; }
+.cmd { background: #1a1f2e; border: 1px solid #2a3040; border-radius: 6px; padding: 0.8rem; margin: 0.5rem 0; position: relative; cursor: pointer; }
+.cmd::after { content: 'click to copy'; position: absolute; right: 0.5rem; top: 0.3rem; font-size: 0.65rem; color: #8892a8; }
+.cmd:hover { border-color: #00d4ff; }
+.cmd.copied::after { content: 'copied!'; color: #10b981; }
+.warn-note { background: #1a1a0f; border-left: 3px solid #f59e0b; padding: 1rem; margin: 1rem 0; border-radius: 0 8px 8px 0; }
+.warn-note strong { color: #f59e0b; }
+.quiz-section { background: #12172a; border: 1px solid #2a3040; border-radius: 12px; padding: 1.5rem; margin: 2rem 0; }
+.quiz-section h3 { color: #f59e0b; margin-top: 0; }
+.question { margin: 1.5rem 0; }
+.question p { color: #e0e6f0; font-weight: bold; margin-bottom: 0.8rem; }
+.options { display: flex; flex-direction: column; gap: 0.5rem; }
+.option { background: #1a1f2e; border: 1px solid #2a3040; border-radius: 8px; padding: 0.8rem 1rem; cursor: pointer; transition: all 0.2s; }
+.option:hover { border-color: #00d4ff; }
+.option.correct { border-color: #10b981; background: #0f2922; }
+.option.wrong { border-color: #ef4444; background: #2a1a1a; }
+.option.disabled { pointer-events: none; opacity: 0.7; }
+.feedback { margin-top: 0.8rem; padding: 0.8rem; border-radius: 8px; display: none; font-size: 0.9rem; }
+.feedback.show { display: block; }
+.feedback.correct { background: #0f2922; color: #10b981; }
+.feedback.wrong { background: #2a1a1a; color: #ef4444; }
+.complete-btn { background: linear-gradient(135deg, #00d4ff, #7c3aed); border: none; color: white; padding: 1rem 2rem; border-radius: 8px; font-family: inherit; font-size: 1rem; cursor: pointer; margin-top: 2rem; display: none; font-weight: bold; }
+.complete-btn.show { display: inline-block; }
+.xp-badge { display: inline-block; background: #1a2940; color: #f59e0b; padding: 0.2rem 0.6rem; border-radius: 12px; font-size: 0.75rem; margin-left: 0.5rem; }
+.checklist { list-style: none; margin: 1rem 0; }
+.checklist li { padding: 0.4rem 0; color: #c0c8d8; }
+.checklist li::before { content: '[ ] '; color: #8892a8; font-family: monospace; }
+.checklist li.done::before { content: '[x] '; color: #10b981; }
+</style>
+</head>
+<body>
+<div class="container">
+  <div class="nav">
+    <a href="index.html">&lt; Back to Course</a>
+    <span class="xp-badge">+200 XP</span>
+  </div>
+
+  <h1>Module 15: Assembly Lab - Reading Compiler Output</h1>
+  <p class="module-tag">Use objdump and zig to see what your code actually becomes</p>
+
+  <div class="warn-note">
+    <strong>Hands-On Lab:</strong> This module shows you what the compiler actually generates. You'll write small Zig files and inspect the assembly output. Open a terminal alongside this page.
+  </div>
+
+  <h2>1. Why Read Compiler Output?</h2>
+  <p>When you write Zig code, the compiler translates it into machine instructions. Understanding what gets generated helps you:</p>
+  <ul style="margin:1rem 0;padding-left:1.5rem;color:#c0c8d8;">
+    <li>Verify the compiler is using efficient instructions (SIMD, hardware intrinsics)</li>
+    <li>Understand the real cost of abstractions</li>
+    <li>Debug performance issues at the instruction level</li>
+    <li>Confirm atomic operations produce the right LOCK prefix</li>
+  </ul>
+
+  <h2>2. Tools: zig build-lib --emit asm</h2>
+  <p>Zig can emit assembly directly using the <code>--emit asm</code> flag. This gives you AT&T or Intel syntax assembly before linking.</p>
+  <pre><code>zig build-lib file.zig -OReleaseFast --emit asm=/tmp/output.s</code></pre>
+  <p>The <code>-OReleaseFast</code> flag is important - it shows you what the optimized binary actually does, not debug-mode code full of safety checks.</p>
+
+  <h2>3. Tools: objdump -d</h2>
+  <p>For already-compiled binaries, use <code>objdump</code> to disassemble:</p>
+  <pre><code>objdump -d --no-show-raw-insn binary_name | less</code></pre>
+  <p>Useful flags:</p>
+  <ul style="margin:1rem 0;padding-left:1.5rem;color:#c0c8d8;">
+    <li><code>-d</code> - disassemble executable sections</li>
+    <li><code>-M intel</code> - use Intel syntax (matches NASM)</li>
+    <li><code>--no-show-raw-insn</code> - hide raw hex bytes</li>
+    <li><code>-j .text</code> - only disassemble the .text section</li>
+  </ul>
+
+  <h2>4. What Simple Code Becomes</h2>
+
+  <h3>Addition: MOV + ADD + RET</h3>
+  <pre><code>// Zig source
+export fn add(a: u64, b: u64) callconv(.C) u64 {
+    return a + b;
+}
+
+// Becomes:
+//   add:
+//     lea rax, [rdi + rsi]   ; or: mov rax, rdi / add rax, rsi
+//     ret</code></pre>
+  <p>The compiler may use <code>lea rax, [rdi+rsi]</code> which is a single instruction that adds two registers - faster than a separate MOV + ADD sequence.</p>
+
+  <h3>Loops: CMP + JMP</h3>
+  <pre><code>// Zig source
+export fn sum_to(n: u64) callconv(.C) u64 {
+    var total: u64 = 0;
+    var i: u64 = 1;
+    while (i <= n) : (i += 1) {
+        total += i;
+    }
+    return total;
+}
+
+// Becomes something like:
+//   xor eax, eax        ; total = 0
+//   mov ecx, 1          ; i = 1
+// .loop:
+//   add rax, rcx        ; total += i
+//   inc rcx             ; i++
+//   cmp rcx, rdi        ; compare i with n
+//   jbe .loop           ; jump if i <= n
+//   ret</code></pre>
+
+  <h3>@ctz: TZCNT instruction</h3>
+  <pre><code>// Zig source
+export fn count_trailing(x: u64) callconv(.C) u64 {
+    return @ctz(x);
+}
+
+// Becomes:
+//   tzcnt rax, rdi
+//   ret</code></pre>
+  <p>One Zig builtin = one hardware instruction. This is why Sig uses <code>@ctz</code> for finding the first set bit in bloom filter masks.</p>
+
+  <h3>Atomic fetchAdd: LOCK XADD</h3>
+  <pre><code>// Zig source
+export fn atomic_inc(ptr: *std.atomic.Value(u64)) u64 {
+    return ptr.fetchAdd(1, .seq_cst);
+}
+
+// Becomes:
+//   mov rax, 1
+//   lock xadd [rdi], rax    ; atomic fetch-and-add
+//   ret</code></pre>
+  <p>The <code>lock</code> prefix makes XADD atomic - the CPU locks the cache line so no other core can modify it mid-operation.</p>
+
+  <h3>@Vector comparison: VPCMPEQB + VPMOVMSKB</h3>
+  <pre><code>// Zig source (simplified)
+export fn find_byte(data: @Vector(32, u8), needle: u8) u32 {
+    const splat = @as(@Vector(32, u8), @splat(needle));
+    const matches = data == splat;
+    const mask = @as(u32, @bitCast(matches));
+    return @ctz(mask);
+}
+
+// Becomes:
+//   vpbroadcastb ymm1, esi       ; splat needle to all 32 lanes
+//   vpcmpeqb ymm0, ymm0, ymm1   ; compare all 32 bytes at once
+//   vpmovmskb eax, ymm0          ; extract comparison mask
+//   tzcnt eax, eax               ; find first match
+//   ret</code></pre>
+
+  <div class="sig-note">
+    <strong>Sig connection:</strong> This is exactly how Sig's SIMD lookup works in gossip table probing. 32 bytes compared in a single cycle, then TZCNT finds the match position.
+  </div>
+
+  <h2>5. Labs: Inspect Real Output</h2>
+
+  <div class="lab-box">
+    <h4>Lab 1: Simple Addition - See MOV, ADD, RET</h4>
+    <p class="step">Step 1: Create a Zig file with a simple function</p>
+    <div class="cmd" onclick="copyCmd(this)">echo 'export fn add(a: u64, b: u64) callconv(.C) u64 { return a + b; }' > /tmp/test_add.zig</div>
+    <p class="step">Step 2: Emit assembly</p>
+    <div class="cmd" onclick="copyCmd(this)">zig build-lib /tmp/test_add.zig -OReleaseFast --emit asm=/tmp/test_add.s 2>/dev/null</div>
+    <p class="step">Step 3: Find the function in the output</p>
+    <div class="cmd" onclick="copyCmd(this)">grep -A 5 "^add:" /tmp/test_add.s</div>
+    <p style="color:#10b981;font-size:0.85rem;margin-top:0.5rem;">Look for: lea rax, [rdi + rsi] followed by ret - one instruction does the whole add!</p>
+  </div>
+
+  <div class="lab-box">
+    <h4>Lab 2: Atomic Operation - See the LOCK Prefix</h4>
+    <p class="step">Step 1: Create a Zig file using @atomicRmw</p>
+    <div class="cmd" onclick="copyCmd(this)">cat > /tmp/test_atomic.zig << 'EOF'
+export fn atomic_add(ptr: *u64) callconv(.C) u64 {
+    return @atomicRmw(u64, ptr, .Add, 1, .seq_cst);
+}
+EOF</div>
+    <p class="step">Step 2: Emit assembly</p>
+    <div class="cmd" onclick="copyCmd(this)">zig build-lib /tmp/test_atomic.zig -OReleaseFast --emit asm=/tmp/test_atomic.s 2>/dev/null</div>
+    <p class="step">Step 3: Find the LOCK prefix</p>
+    <div class="cmd" onclick="copyCmd(this)">grep -i "lock" /tmp/test_atomic.s</div>
+    <p style="color:#10b981;font-size:0.85rem;margin-top:0.5rem;">You should see: lock xadd - this is what makes the operation atomic across CPU cores.</p>
+  </div>
+
+  <div class="lab-box">
+    <h4>Lab 3: SIMD Vector Comparison - See VPCMPEQB</h4>
+    <p class="step">Step 1: Create a Zig file with @Vector equality</p>
+    <div class="cmd" onclick="copyCmd(this)">cat > /tmp/test_simd.zig << 'EOF'
+const V = @Vector(32, u8);
+export fn eq_mask(a: *const V, b: *const V) callconv(.C) u32 {
+    const mask = a.* == b.*;
+    return @as(u32, @bitCast(mask));
+}
+EOF</div>
+    <p class="step">Step 2: Emit assembly with AVX2 target</p>
+    <div class="cmd" onclick="copyCmd(this)">zig build-lib /tmp/test_simd.zig -OReleaseFast --emit asm=/tmp/test_simd.s -mcpu=x86_64_v3 2>/dev/null</div>
+    <p class="step">Step 3: Find SIMD instructions</p>
+    <div class="cmd" onclick="copyCmd(this)">grep -iE "(vpcmpeqb|vpmovmskb|vmovdqu)" /tmp/test_simd.s</div>
+    <p style="color:#10b981;font-size:0.85rem;margin-top:0.5rem;">You should see vpcmpeqb (compare 32 bytes) and vpmovmskb (extract bit mask) - the core of Sig's SIMD lookups.</p>
+  </div>
+
+  <div class="lab-box">
+    <h4>Lab 4: Disassemble a Real Binary with objdump</h4>
+    <p class="step">Step 1: Build a simple Zig executable</p>
+    <div class="cmd" onclick="copyCmd(this)">cat > /tmp/test_prog.zig << 'EOF'
+const std = @import("std");
+export fn factorial(n: u64) callconv(.C) u64 {
+    if (n <= 1) return 1;
+    var result: u64 = 1;
+    var i: u64 = 2;
+    while (i <= n) : (i += 1) {
+        result *= i;
+    }
+    return result;
+}
+pub fn main() void {
+    std.debug.print("{}\n", .{factorial(10)});
+}
+EOF
+zig build-exe /tmp/test_prog.zig -OReleaseFast -femit-bin=/tmp/test_prog 2>/dev/null</div>
+    <p class="step">Step 2: Disassemble and find the factorial function</p>
+    <div class="cmd" onclick="copyCmd(this)">objdump -d -M intel --no-show-raw-insn /tmp/test_prog | grep -A 20 "<factorial>:"</div>
+    <p style="color:#10b981;font-size:0.85rem;margin-top:0.5rem;">You'll see the optimized loop: imul for multiplication, cmp + jbe for the loop condition.</p>
+    <p class="step">Step 3: Count total instructions in the binary</p>
+    <div class="cmd" onclick="copyCmd(this)">objdump -d /tmp/test_prog | wc -l</div>
+  </div>
+
+  <div class="sig-note">
+    <strong>Pro tip:</strong> For the real Sig binary, you can find specific functions with:<br>
+    <code>objdump -d zig-out/bin/sig | grep -A 30 "&lt;functionName&gt;:"</code><br>
+    This lets you verify that hot paths use the instructions you expect.
+  </div>
+
+  <h2>6. Quick Reference: Zig Builtins to Instructions</h2>
+  <pre><code>Zig Builtin/Operation       x86-64 Instruction
+─────────────────────────────────────────────────
+@ctz(x)                  -> tzcnt rax, rdi
+@clz(x)                  -> lzcnt rax, rdi
+@popCount(x)             -> popcnt rax, rdi
+@byteSwap(x)             -> bswap rax
+@atomicRmw(.Add)         -> lock xadd [ptr], val
+@atomicRmw(.Xchg)        -> xchg [ptr], val
+@atomicStore(.seq_cst)   -> mov [ptr], val; mfence
+@Vector(32,u8) == splat  -> vpcmpeqb ymm, ymm
+@bitCast(mask)           -> vpmovmskb eax, ymm
+@prefetch(ptr)           -> prefetcht0 [ptr]
+@mulWithOverflow(a,b)    -> mul rdx:rax, rdi; jo .overflow</code></pre>
+
+  <!-- CHALLENGES -->
+  <h2>Challenges</h2>
+  <div class="quiz-section" style="border-color: #7c3aed;">
+    <h3 style="color: #7c3aed;">Challenge: What Zig Code Produced This?</h3>
+    <p style="color:#c0c8d8;">Given compiler output, identify what Zig code generated it.</p>
+    <div id="ch1_challenge" style="margin:1rem 0;"></div>
+    <div class="options" id="ch1_options"></div>
+    <div id="ch1_fb" style="margin-top:0.8rem;font-size:0.9rem;min-height:1.5rem;"></div>
+    <div style="margin-top:0.5rem;">
+      <button onclick="ch1_next()" style="background:#1a2940;border:none;color:#00d4ff;padding:0.5rem 1rem;border-radius:6px;cursor:pointer;font-family:inherit;">Next Challenge</button>
+    </div>
+    <div style="color:#8892a8;font-size:0.8rem;margin-top:0.3rem;">Streak: <span id="ch1_streak">0</span> | Best: <span id="ch1_best">0</span></div>
+  </div>
+
+  <!-- QUIZ -->
+  <h2>Quiz Time!</h2>
+  <div class="quiz-section">
+    <h3>Test Your Understanding</h3>
+
+    <div class="question" id="q1">
+      <p>Q1: What x86-64 instruction does Zig's <code>@ctz(x)</code> compile to?</p>
+      <div class="options">
+        <div class="option" onclick="answer(1, this, 'a')">A) tzcnt</div>
+        <div class="option" onclick="answer(1, this, 'b')">B) popcnt</div>
+        <div class="option" onclick="answer(1, this, 'b')">C) lzcnt</div>
+        <div class="option" onclick="answer(1, this, 'b')">D) bsf</div>
+      </div>
+      <div class="feedback" id="fb1"></div>
+    </div>
+
+    <div class="question" id="q2">
+      <p>Q2: What does the <code>lock</code> prefix do on an instruction like <code>lock xadd</code>?</p>
+      <div class="options">
+        <div class="option" onclick="answer(2, this, 'a')">A) Makes the operation atomic by locking the cache line so no other core can access it mid-operation</div>
+        <div class="option" onclick="answer(2, this, 'b')">B) Prevents the OS from interrupting the instruction</div>
+        <div class="option" onclick="answer(2, this, 'b')">C) Encrypts the memory access</div>
+        <div class="option" onclick="answer(2, this, 'b')">D) Disables out-of-order execution for that instruction</div>
+      </div>
+      <div class="feedback" id="fb2"></div>
+    </div>
+
+    <div class="question" id="q3">
+      <p>Q3: Why use <code>-OReleaseFast</code> when inspecting compiler output?</p>
+      <div class="options">
+        <div class="option" onclick="answer(3, this, 'b')">A) It produces more readable assembly</div>
+        <div class="option" onclick="answer(3, this, 'a')">B) It shows the optimized output that matches production - debug mode includes safety checks and no inlining</div>
+        <div class="option" onclick="answer(3, this, 'b')">C) It's the only mode that emits assembly</div>
+        <div class="option" onclick="answer(3, this, 'b')">D) It generates Intel syntax instead of AT&T</div>
+      </div>
+      <div class="feedback" id="fb3"></div>
+    </div>
+
+    <div class="question" id="q4">
+      <p>Q4: What do <code>vpcmpeqb</code> + <code>vpmovmskb</code> do together?</p>
+      <div class="options">
+        <div class="option" onclick="answer(4, this, 'a')">A) Compare 32 bytes in parallel, then extract a 32-bit mask where each bit indicates a match</div>
+        <div class="option" onclick="answer(4, this, 'b')">B) Encrypt 32 bytes using AES, then hash the result</div>
+        <div class="option" onclick="answer(4, this, 'b')">C) Sort 32 bytes and return the median value</div>
+        <div class="option" onclick="answer(4, this, 'b')">D) Copy 32 bytes from one register to another with masking</div>
+      </div>
+      <div class="feedback" id="fb4"></div>
+    </div>
+
+    <div class="question" id="q5">
+      <p>Q5: Why might the compiler use <code>lea rax, [rdi+rsi]</code> instead of <code>mov rax, rdi</code> + <code>add rax, rsi</code>?</p>
+      <div class="options">
+        <div class="option" onclick="answer(5, this, 'a')">A) LEA computes the sum in one instruction without modifying flags, which is shorter and allows better instruction scheduling</div>
+        <div class="option" onclick="answer(5, this, 'b')">B) LEA is the only instruction that can access memory</div>
+        <div class="option" onclick="answer(5, this, 'b')">C) ADD can't operate on 64-bit registers</div>
+        <div class="option" onclick="answer(5, this, 'b')">D) LEA runs on a different execution unit that's always free</div>
+      </div>
+      <div class="feedback" id="fb5"></div>
+    </div>
+  </div>
+
+  <button class="complete-btn" id="completeBtn" onclick="completeModule()">Complete Module & Earn 200 XP</button>
+</div>
+
+<script>
+// Copy command on click
+function copyCmd(el) {
+  navigator.clipboard.writeText(el.textContent.trim());
+  el.classList.add('copied');
+  setTimeout(() => el.classList.remove('copied'), 1500);
+}
+
+// Challenge: What Zig produced this assembly?
+const ch1_problems = [
+  { asm: 'tzcnt rax, rdi\nret', choices: ['@ctz(x)', '@clz(x)', '@popCount(x)', '@byteSwap(x)'], correct: 0 },
+  { asm: 'lock xadd [rdi], rax\nret', choices: ['@atomicRmw(.Add)', '@atomicStore()', '@fence(.seq_cst)', '@cmpxchgStrong()'], correct: 0 },
+  { asm: 'popcnt rax, rdi\nret', choices: ['@ctz(x)', '@clz(x)', '@popCount(x)', '@byteSwap(x)'], correct: 2 },
+  { asm: 'vpcmpeqb ymm0, ymm0, ymm1\nvpmovmskb eax, ymm0\nret', choices: ['@Vector(32,u8) == splat', '@Vector(32,u8) + splat', '@shuffle(vec, mask)', '@reduce(.Add, vec)'], correct: 0 },
+  { asm: 'bswap rax\nret', choices: ['@ctz(x)', '@byteSwap(x)', '@bitReverse(x)', '@clz(x)'], correct: 1 },
+  { asm: 'lzcnt rax, rdi\nret', choices: ['@ctz(x)', '@clz(x)', '@popCount(x)', '@byteSwap(x)'], correct: 1 },
+  { asm: 'lea rax, [rdi + rsi]\nret', choices: ['a + b', 'a * b', 'a - b', 'a ^ b'], correct: 0 },
+  { asm: 'imul rax, rdi, 7\nret', choices: ['x * 7', 'x + 7', 'x >> 7', 'x & 7'], correct: 0 },
+  { asm: 'xchg [rdi], rax\nret', choices: ['@atomicRmw(.Xchg)', '@atomicRmw(.Add)', '@atomicStore()', '@fence(.acquire)'], correct: 0 },
+  { asm: 'prefetcht0 [rdi]\nret', choices: ['@prefetch(ptr, .{})', '@cacheFlush(ptr)', '@fence(.seq_cst)', 'volatile load'], correct: 0 },
+];
+let ch1_idx = 0, ch1_streak = 0, ch1_best = 0;
+
+function ch1_next() {
+  ch1_idx = Math.floor(Math.random() * ch1_problems.length);
+  const p = ch1_problems[ch1_idx];
+  document.getElementById('ch1_challenge').innerHTML = `<pre style="background:#0f1320;border:1px solid #2a3040;border-radius:6px;padding:0.8rem;font-size:0.85rem;"><code>${p.asm}</code></pre><p style="color:#8892a8;font-size:0.8rem;">What Zig code/builtin produced this assembly?</p>`;
+  const optDiv = document.getElementById('ch1_options');
+  optDiv.innerHTML = '';
+  p.choices.forEach((c, i) => {
+    const d = document.createElement('div');
+    d.className = 'option';
+    d.textContent = c;
+    d.onclick = () => ch1_pick(i);
+    optDiv.appendChild(d);
+  });
+  document.getElementById('ch1_fb').textContent = '';
+}
+
+function ch1_pick(idx) {
+  const p = ch1_problems[ch1_idx];
+  const opts = document.getElementById('ch1_options').querySelectorAll('.option');
+  opts.forEach(o => o.classList.add('disabled'));
+  if (idx === p.correct) {
+    opts[idx].classList.add('correct');
+    ch1_streak++;
+    if (ch1_streak > ch1_best) ch1_best = ch1_streak;
+    document.getElementById('ch1_fb').innerHTML = `<span style="color:#10b981">Correct! That assembly is generated by ${p.choices[p.correct]}</span>`;
+  } else {
+    opts[idx].classList.add('wrong');
+    opts[p.correct].classList.add('correct');
+    ch1_streak = 0;
+    document.getElementById('ch1_fb').innerHTML = `<span style="color:#ef4444">Not quite. The answer is: ${p.choices[p.correct]}</span>`;
+  }
+  document.getElementById('ch1_streak').textContent = ch1_streak;
+  document.getElementById('ch1_best').textContent = ch1_best;
+}
+ch1_next();
+
+// Quiz
+const TOTAL_QUESTIONS = 5;
+const MODULE_ID = '15';
+const MODULE_XP = 200;
+let answered = {};
+let correctCount = 0;
+const EXPLANATIONS = {
+  1: 'TZCNT (count trailing zeros) is the hardware instruction for @ctz. It counts the number of zero bits starting from the least significant bit. BSF is the older equivalent but has undefined behavior on zero input.',
+  2: 'The LOCK prefix ensures the read-modify-write sequence is atomic at the hardware level. It locks the cache line (via MESI protocol) so no other core can observe a partial update. This is essential for multi-threaded correctness.',
+  3: 'Debug mode (-ODebug) adds bounds checks, safety assertions, and doesn\'t inline functions. The assembly is bloated with checks. -OReleaseFast shows what your production binary actually executes.',
+  4: 'VPCMPEQB compares 32 pairs of bytes simultaneously, producing 0xFF for matches and 0x00 for mismatches. VPMOVMSKB then takes the high bit of each byte result and packs them into a 32-bit integer mask.',
+  5: 'LEA (Load Effective Address) computes an address expression without touching flags. This means subsequent conditional jumps aren\'t affected. It also encodes the operation in fewer bytes than MOV+ADD.',
+};
+
+function answer(qNum, el, correctness) {
+  if (answered[qNum]) return;
+  answered[qNum] = true;
+  const options = el.parentElement.querySelectorAll('.option');
+  options.forEach(o => o.classList.add('disabled'));
+  const fb = document.getElementById('fb' + qNum);
+  if (correctness === 'a') { el.classList.add('correct'); fb.className = 'feedback show correct'; fb.textContent = 'Correct! ' + EXPLANATIONS[qNum]; correctCount++; }
+  else { el.classList.add('wrong'); fb.className = 'feedback show wrong'; fb.textContent = 'Not quite. ' + EXPLANATIONS[qNum]; options.forEach(o => { if (o.onclick.toString().includes("'a'")) o.classList.add('correct'); }); }
+  if (Object.keys(answered).length === TOTAL_QUESTIONS) document.getElementById('completeBtn').classList.add('show');
+}
+
+function completeModule() {
+  const progress = JSON.parse(localStorage.getItem('sig_course_progress') || '{}');
+  progress[MODULE_ID] = { completed: true, xp: Math.round(MODULE_XP * (correctCount / TOTAL_QUESTIONS)), questionsAnswered: TOTAL_QUESTIONS, correctAnswers: correctCount, timestamp: Date.now() };
+  localStorage.setItem('sig_course_progress', JSON.stringify(progress));
+  window.location.href = 'index.html';
+}
+</script>
+</body>
+</html>
